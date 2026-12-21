@@ -119,7 +119,23 @@ with sync_playwright() as pw:
     click("Delete session")
     expect(page.locator("main")).to_contain_text("No sessions")
     click("Exercises")
-    page.get_by_role("button", name="Select exercise").last.click()
+    expect(page.locator("article")).to_have_count(9)
+    click("Legs")
+    expect(page.locator("article")).to_have_count(3)
+    page.locator("article").filter(has_text="Seated knee extension").get_by_role(
+        "button"
+    ).click()
+    expect(page.locator(".stats")).to_contain_text("Knee angle")
+    click("Session settings")
+    page.locator("[name=side]").select_option("right")
+    click("Apply settings")
+    expect(page.locator(".guide")).to_contain_text("Right leg")
+    expect(page.locator(".guide")).to_contain_text("right side facing the camera")
+    click("Exercises")
+    click("Arms")
+    page.locator("article").filter(has_text="Elbow curl").get_by_role(
+        "button", name="Select exercise"
+    ).click()
     expect(page.locator(".select")).to_contain_text("Elbow curl")
     page.evaluate(
         """() => {navigator.mediaDevices.getUserMedia = async () => {throw new DOMException('No','NotAllowedError')}}"""

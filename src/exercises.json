@@ -1,0 +1,155 @@
+{
+  "lateral": {
+    "name": "Lateral arm raise",
+    "group": "Shoulders",
+    "mode": "arms",
+    "metric": "Arm angle",
+    "description": "Upper arm angle from the torso.",
+    "rest": 30,
+    "low": 78,
+    "high": 105,
+    "angle": 90,
+    "cue": "Great form! Keep your arms level and your shoulders relaxed.",
+    "steps": [
+      ["Starting position", "Stand tall with your arms at your sides."],
+      ["Raise your arms", "Raise out to the side to shoulder height."],
+      ["Lower slowly", "Return to the starting position with control."]
+    ]
+  },
+  "overhead": {
+    "name": "Overhead raise",
+    "group": "Shoulders",
+    "mode": "arms",
+    "metric": "Arm angle",
+    "description": "Upper arm angle from the torso.",
+    "rest": 30,
+    "low": 145,
+    "high": 180,
+    "angle": 155,
+    "cue": "Target reached! Keep your torso upright as you lower your arms.",
+    "steps": [
+      ["Starting position", "Face forward with your arms at your sides."],
+      ["Reach overhead", "Lift your arms out to the sides and up overhead."],
+      ["Lower slowly", "Bring your arms back down to your sides."]
+    ]
+  },
+  "press": {
+    "name": "Shoulder press",
+    "group": "Shoulders",
+    "mode": "arms",
+    "metric": "Arm angle",
+    "description": "Upper arm angle from the torso with the wrist above the elbow.",
+    "rest": 105,
+    "low": 150,
+    "high": 180,
+    "angle": 165,
+    "cue": "Good reach! Keep your wrists above your elbows.",
+    "steps": [
+      ["Make a goalpost", "Face forward. Elbows at shoulder height, forearms upright."],
+      ["Press up", "Reach straight up, extending your elbows."],
+      ["Return slowly", "Bend your elbows back to the goalpost position."]
+    ]
+  },
+  "curl": {
+    "name": "Elbow curl",
+    "group": "Arms",
+    "mode": "arms",
+    "metric": "Elbow flexion",
+    "description": "Bend measured from a straight elbow.",
+    "rest": 30,
+    "low": 95,
+    "high": 165,
+    "angle": 130,
+    "cue": "Good control! Keep your elbows close to your sides.",
+    "steps": [
+      ["Starting position", "Stand with your arms down and palms facing forward."],
+      ["Bend your elbows", "Curl your hands up and out, keeping your elbows still."],
+      ["Straighten slowly", "Return your hands to your sides with control."]
+    ]
+  },
+  "widecurl": {
+    "name": "Wide arm curl",
+    "group": "Arms",
+    "mode": "arms",
+    "metric": "Elbow flexion",
+    "description": "Elbow bend with the upper arm held at shoulder height.",
+    "rest": 30,
+    "low": 95,
+    "high": 150,
+    "angle": 120,
+    "cue": "Good control! Keep your elbows at shoulder height.",
+    "steps": [
+      ["Make a T", "Face forward with straight arms out to the sides."],
+      ["Curl inward", "Bend your elbows and bring your hands toward your ears."],
+      ["Open out", "Straighten your arms back into a T."]
+    ]
+  },
+  "bend": {
+    "name": "Side bend",
+    "group": "Core",
+    "mode": "torso",
+    "metric": "Torso tilt",
+    "description": "Sideways tilt from vertical, measured between the hip and shoulder midpoints.",
+    "rest": 6,
+    "low": 15,
+    "high": 35,
+    "angle": 21,
+    "cue": "Good control! Return to the center.",
+    "steps": [
+      ["Stand upright", "Face the camera with both shoulders and hips visible."],
+      ["Bend sideways", "Slide your {side} hand down your {side} thigh."],
+      ["Return upright", "Bring your shoulders back over your hips."]
+    ]
+  },
+  "legraise": {
+    "name": "Side leg raise",
+    "group": "Legs",
+    "mode": "legs",
+    "metric": "Leg angle",
+    "description": "Outward thigh angle from vertical.",
+    "rest": 10,
+    "low": 25,
+    "high": 55,
+    "angle": 35,
+    "cue": "Good lift! Keep your torso upright.",
+    "steps": [
+      ["Stand tall", "Face forward with feet together and ankles in view."],
+      ["Lift to the side", "Move your straight {side} leg out to the side."],
+      ["Bring it back", "Return your foot next to the other foot."]
+    ]
+  },
+  "squat": {
+    "name": "Mini squat",
+    "group": "Legs",
+    "mode": "profile",
+    "metric": "Knee bend",
+    "description": "Knee flexion from a straight leg on the camera-facing side.",
+    "rest": 15,
+    "low": 40,
+    "high": 85,
+    "angle": 60,
+    "cue": "Good bend! Stand back up with control.",
+    "steps": [
+      ["Side view", "Stand with your {side} side facing the camera, feet visible."],
+      ["Bend both knees", "Move your hips back and bend both knees together."],
+      ["Stand up", "Straighten your legs and return to standing."]
+    ]
+  },
+  "extension": {
+    "name": "Seated knee extension",
+    "group": "Legs",
+    "mode": "profile",
+    "metric": "Knee angle",
+    "description": "Inside angle at the knee, from a bent knee toward a straight leg.",
+    "rest": 110,
+    "low": 150,
+    "high": 180,
+    "angle": 170,
+    "cue": "Good extension! Keep your thigh level.",
+    "steps": [
+      ["Sit side-on", "Sit on a stable chair, {side} side facing the camera, knee bent."],
+      ["Extend your knee", "Straighten your {side} knee while keeping your thigh level."],
+      ["Lower your foot", "Bend your knee and bring your foot back down."]
+    ]
+  }
+}

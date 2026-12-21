@@ -1,12 +1,18 @@
 """Time-based 2D movement checks for one exercise stream. Demo thresholds only."""
 
+import json
+from pathlib import Path
 from math import atan2, degrees, exp, hypot, dist
 
-TARGETS = {"lateral": (78, 105), "overhead": (145, 180), "curl": (95, 165)}
+CATALOG = json.loads(
+    (Path(__file__).resolve().parents[1] / "src/exercises.json").read_text(
+        encoding="utf-8"
+    )
+)
+TARGETS = {key: (item["low"], item["high"]) for key, item in CATALOG.items()}
+
 SIDES = ("left", "right")
 HOLD_MS = 100
-REST_DEG = 30
-APPROACH_DEG = 20
 ERROR_MS = 150
 DROPOUT_MS = 260
 GAP_MS = 500
@@ -43,8 +49,62 @@ def body_axis(pose):
     return (0, 10)
 
 
-def arm_scale(arm):
-    return max(10, 2 * dist(arm["shoulder"], arm["elbow"]))
+def body_scale(points):
+    for a, b, ratio in (
+        ("shoulder", "elbow", 2),
+        ("hip", "knee", 1.3),
+        ("shoulder", "hip", 1),
+    ):
+        if a in points and b in points:
+            return max(10, ratio * dist(points[a], points[b]))
+    return 10
+
+
+def required_joints(exercise):
+    mode = CATALOG[exercise]["mode"]
+    if mode == "torso":
+        return ("shoulder", "hip")
+    if mode in ("legs", "profile"):
+        return ("shoulder", "hip", "knee", "ankle")
+    if exercise in ("curl", "widecurl", "press"):
+        return ("shoulder", "elbow", "wrist")
+    return ("shoulder", "elbow")
+
+
+def lower_measurement(exercise, side, pose):
+    sign = 1 if side == "left" else -1
+    if exercise == "bend":
+        dx, dy = body_axis(pose)
+        signed = degrees(atan2(-sign * dx, dy))
+        return abs(signed), (f"Bend toward your {side} side." if signed < -6 else None)
+
+    leg = pose[side]
+    thigh = vector(leg["hip"], leg["knee"])
+    shin = vector(leg["knee"], leg["ankle"])
+    flexion = angle(thigh, shin)
+    tilt = angle((0, 10), vector(leg["shoulder"], leg["hip"]))
+    issue = None
+    if exercise == "legraise":
+        value = angle((0, 10), thigh)
+        if sign * thigh[0] < -0.15 * hypot(*thigh):
+            issue = f"Lift your {side} leg outward, away from your other leg."
+        elif tilt > 18:
+            issue = "Keep your torso upright as you lift."
+        elif flexion > 25:
+            issue = "Keep the lifting leg straight."
+    elif exercise == "extension":
+        value = 180 - flexion
+        if abs(angle((0, 10), thigh) - 90) > 23:
+            issue = "Stay seated with your thigh level."
+        elif tilt > 25:
+            issue = "Sit upright while you extend your knee."
+    else:
+        value = flexion
+        if tilt > 48:
+            issue = "Keep your chest up as you bend both knees."
+        elif angle((0, 10), thigh) > 85:
+            issue = "Start standing and keep the bend shallow."
+    return value, issue
 
 
 def stabilize(pose, previous, dt):
@@ -55,7 +115,7 @@ def stabilize(pose, previous, dt):
         if not prior:
             filtered[side] = arm
             continue
-        scale = arm_scale(arm)
+        scale = body_scale(arm)
         filtered[side] = {}
         for joint, point in arm.items():
             start = prior.get(joint, point)
@@ -70,6 +130,13 @@ def stabilize(pose, previous, dt):
 class Tracker:
     def __init__(self, exercise, side):
         self.exercise = exercise
+        self.rule = CATALOG[exercise]
+        self.mode = self.rule["mode"]
+        if side == "both" and self.mode != "arms":
+            raise ValueError("Choose a single side for this movement")
+        self.side = side
+        self.rest = self.rule["rest"]
+        self.required = required_joints(exercise)
         self.sides = SIDES if side == "both" else (side,)
         self.low, self.high = TARGETS[exercise]
         self.reps = self.samples = self.good = self.peak = 0
@@ -89,13 +156,16 @@ class Tracker:
         # A nearby sample on the approach or departure confirms a moving rep.
         # Isolated jumps straight between rest and target still need a hold.
         distance = (
-            self.low - min(values) if self.phase == "raise" else max(values) - REST_DEG
+            self.low - min(values) if self.phase == "raise" else max(values) - self.rest
         )
+        # Keep the approach band smaller than the gap between endpoints,
+        # especially for short-range movements such as a side bend.
+        approach = min(20, (self.low - self.rest) * 0.45)
         previous = self.previous_distance
         self.previous_distance = distance
         crossing = previous is not None and (
-            (0 < previous <= APPROACH_DEG and distance <= 0)
-            or (previous <= 0 and 0 < distance <= APPROACH_DEG)
+            (0 < previous <= approach and distance <= 0)
+            or (previous <= 0 and 0 < distance <= approach)
         )
         if not crossing:
             if distance > (3 if self.hold_since is not None else 0):
@@ -132,15 +202,53 @@ class Tracker:
             self.missing = True
             return self.result("Reacquiring your pose…", warning=True)
         self.reset_motion()
-        joints = (
-            "shoulders, elbows and wrists"
-            if self.exercise == "curl"
-            else "shoulders and elbows"
-        )
-        return self.result(f"Step back so your {joints} are visible.", warning=True)
+        if self.mode == "profile":
+            return self.result(
+                f"Turn your {self.side} side toward the camera. Show your shoulder to ankle.",
+                warning=True,
+            )
+        joints = ", ".join(self.required[:-1]) + " and " + self.required[-1]
+        return self.result(f"Keep your {joints} in view.", warning=True)
 
-    def form_issue(self, pairs, values, tilt):
-        curl = self.exercise == "curl"
+    def select_pose(self, pose):
+        # Retain only the joints used by the movement and its overlay.
+        need_sides = SIDES if self.mode == "torso" else self.sides
+        usable = {
+            side: arm
+            for side, arm in pose.items()
+            if all(k in arm for k in self.required)
+        }
+        if any(s not in usable for s in need_sides):
+            return {}
+        if self.mode == "arms":
+            return {
+                s: {
+                    k: v
+                    for k, v in arm.items()
+                    if k in ("wrist", "elbow", "shoulder", "hip")
+                }
+                for s, arm in usable.items()
+            }
+        return {s: {k: usable[s][k] for k in self.required} for s in need_sides}
+
+    def measurements(self, filtered):
+        if self.mode != "arms":
+            value, issue = lower_measurement(self.exercise, self.side, filtered)
+            if value > self.high and not issue:
+                issue = "Return toward the start to stay in the target range."
+            return [value], issue
+
+        trunk = body_axis(filtered)
+        tilt = angle((0, 10), trunk)
+        pairs = [measure(filtered[side], trunk) for side in self.sides]
+        if "wrist" in self.required and any(bend is None for _, bend in pairs):
+            raise ValueError("Wrist is not visible")
+        curl = self.exercise in ("curl", "widecurl")
+        values = [pair[int(curl)] for pair in pairs]
+        return values, self.form_issue(filtered, pairs, values, tilt)
+
+    def form_issue(self, filtered, pairs, values, tilt):
+        curl = self.exercise in ("curl", "widecurl")
         if tilt > 16:
             return "Keep your torso upright and face the camera."
         if max(values) - min(values) > 22:
@@ -149,17 +257,34 @@ class Tracker:
                 if curl
                 else "Move both arms together at the same height."
             )
-        if curl and max(p[0] for p in pairs) > 30:
+        if self.exercise == "widecurl" and any(abs(a - 90) > 22 for a, _ in pairs):
+            return "Keep your upper arms out at shoulder height."
+        if self.exercise == "curl" and max(p[0] for p in pairs) > 30:
             return "Keep your elbows close to your sides."
-        if not curl:
-            for side in self.sides:
-                arm = self.pose[side]
+        if self.exercise != "curl":
+            for side, (upper, bend) in zip(self.sides, pairs):
+                arm = filtered[side]
                 # Anatomical left points right in the original, unmirrored image.
                 outward = 1 if side == "left" else -1
                 dx = arm["elbow"][0] - arm["shoulder"][0]
-                if outward * dx < -0.15 * arm_scale(arm):
+                if outward * dx < -0.15 * body_scale(arm):
                     return "Raise your arms out to the sides, away from your body."
-            if any(bend is not None and bend > 32 for _, bend in pairs):
+                if self.exercise == "press":
+                    if upper < 65 or arm["wrist"][1] >= arm["elbow"][1]:
+                        return "Start with elbows out and wrists above them."
+                    if upper <= self.rest and not 50 <= bend <= 125:
+                        return "Bend your elbows into a goalpost."
+                    if upper >= self.low and bend > 35:
+                        return "Straighten your elbows at the top."
+                if (
+                    self.exercise == "widecurl"
+                    and bend > 45
+                    and arm["wrist"][1] >= arm["elbow"][1]
+                ):
+                    return "Curl upward toward your ears."
+            if self.exercise in ("lateral", "overhead") and any(
+                bend is not None and bend > 32 for _, bend in pairs
+            ):
                 return "Keep your elbows straight during the raise."
         if max(values) > self.high:
             return "Lower slightly to stay within the target range."
@@ -170,14 +295,15 @@ class Tracker:
         dt = now - self.last_seen if self.last_seen is not None else 0
         if dt > GAP_MS or self.missing and dt > DROPOUT_MS:
             self.reset_motion()
-        if any(side not in pose for side in self.sides):
+        pose = self.select_pose(pose)
+        if not pose:
             return self.lost(now)
 
         if self.missing:
             # A gap may bridge similar postures, never different endpoints.
             for side in self.sides:
                 arm = self.pose[side]
-                scale = arm_scale(arm)
+                scale = body_scale(arm)
                 if any(
                     dist(point, pose[side][key]) > 0.25 * scale
                     for key, point in arm.items()
@@ -188,16 +314,11 @@ class Tracker:
 
         filtered = stabilize(pose, self.pose, dt)
         try:
-            trunk = body_axis(filtered)
-            tilt = angle((0, 10), trunk)
-            pairs = [measure(filtered[side], trunk) for side in self.sides]
+            values, issue = self.measurements(filtered)
         except ValueError:
-            return self.lost(now)
-        if self.exercise == "curl" and any(bend is None for _, bend in pairs):
             return self.lost(now)
 
         self.pose, self.last_seen, self.missing = filtered, now, False
-        values = [pair[int(self.exercise == "curl")] for pair in pairs]
         angles = dict(zip(self.sides, map(round, values)))
         self.samples += 1
         # A one-frame landmark jump must not permanently inflate the session peak.
@@ -206,7 +327,6 @@ class Tracker:
             self.peak = max(self.peak, min(current, self.previous_peak))
         self.previous_peak = current
 
-        issue = self.form_issue(pairs, values, tilt)
         if issue:
             self.hold_since = self.previous_distance = None
             if self.error_since is None:
@@ -220,18 +340,14 @@ class Tracker:
             self.good += 1
             self.advance(values, now)
 
-        cue = {
-            "lateral": "Raise out to the side to shoulder height.",
-            "overhead": "Raise out to the side and up overhead.",
-            "curl": "Bend at the elbow, keeping the upper arm still.",
-        }[self.exercise]
-        if now < self.complete_until and max(values) <= REST_DEG:
+        cue = self.rule["steps"][1][1].replace("{side}", self.side)
+        if now < self.complete_until and max(values) <= self.rest:
             cue = "Rep complete! Start the next one when ready."
         return self.result(
             {
-                "start": "Begin with your arms down by your sides.",
+                "start": self.rule["steps"][0][1].replace("{side}", self.side),
                 "raise": cue,
-                "lower": "Target reached! Return slowly to the start.",
+                "lower": "Target reached! " + self.rule["steps"][2][1],
             }[self.phase],
             angles,
         )

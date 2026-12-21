@@ -28,21 +28,35 @@ For frontend development, leave that backend running, then run `npm.cmd run dev`
 4. The app stops at the goal. You can also end early after at least one tracked frame. Save session to open Progress. Show the patient trend, then switch to Therapist for peak angles, target ranges and tracked frame counts. Export CSV downloads the filtered records.
 5. If the camera is unavailable, close other camera apps and check site permissions. If the overlay disappears, step back, improve lighting and return to the starting position.
 
+## Exercise library
+
+Open **Exercises** to filter the nine movements by shoulders, arms, core or legs. The sliders button selects the side and goal. Upper-body exercises support either arm or both. Side bends track one direction. Leg exercises track one leg at a time. Side bends and leg exercises initially select the left side when switching from arm exercises.
+
+Face the camera for all exercises except mini squats and seated knee extensions. For those two, turn the selected side toward the camera. Keep both hips and shoulders visible for side bends. For legs, frame the selected side from shoulder to ankle. The squat uses the visible knee to measure a two-legged movement.
+
+The backend and frontend share `src/exercises.json`. Restart the Python process and rebuild the frontend after changing the catalog.
+
 ## Measurement rules
 
-The detector estimates 2D joint coordinates. The tracker measures angles before mirroring the picture. Keep the shoulder and elbow of each selected arm visible. Curls also require the wrist. For raises, the tracker can continue when a wrist leaves the frame, but it cannot check elbow bend on that side. When hips are cropped, the tracker estimates the torso direction from the shoulder line or uses screen vertical if only one shoulder is visible. Keep hips and wrists in view for all form checks.
+The detector estimates 2D joint coordinates. The tracker measures angles before mirroring the picture. For arm movements, keep each selected shoulder and elbow visible. Curls and presses also require the wrist. For raises, the tracker can continue when a wrist leaves the frame, but it cannot check elbow bend on that side. When hips are cropped during arm exercises, the tracker estimates the torso direction from the shoulder line or uses screen vertical if only one shoulder is visible.
 
-Both arms must move together when selected. A rep starts at rest, reaches the exercise target and counts on returning to 30° or lower. A nearby reading within 20° of the threshold on approach or departure confirms a continuous movement. For an abrupt jump between endpoints, the tracker instead requires readings spanning at least 100 ms. This rejects isolated jumps without requiring a pause during normal movement.
+Both arms must move together when selected. A rep starts in the illustrated position, reaches the exercise target and counts on returning to the starting range. A nearby reading on approach or departure confirms a continuous movement. For an abrupt jump between endpoints, the tracker requires readings spanning at least 100 ms.
 
 The browser matches the captured image to its numbered result and paints the frame, skeleton and feedback together. It skips extra camera frames while inference runs. The displayed video therefore follows the processing rate. If no fresh result arrives for about 750 ms, the app hides the stale view. Pausing discards any pending result and resets the unfinished rep while preserving completed reps.
 
 A form error lasting 150 ms, or a capture gap longer than 500 ms, resets the unfinished rep. If tracking briefly drops out, the counter can continue when the same posture returns within 260 ms. It cannot count through a missing endpoint.
 
-| Movement | Target | Additional check |
-| --- | --- | --- |
-| Lateral arm raise | Upper arm 78–105° from torso | Elbow bend at most 32° |
-| Overhead raise | Upper arm 145–180° from torso | Elbow bend at most 32° |
-| Elbow curl | 95–165° of bend from straight | Upper arm within 30° of torso |
+| Movement | Demo target | Return | Additional check |
+| --- | --- | --- | --- |
+| Lateral arm raise | Upper arm 78–105° from torso | ≤30° | Elbow bend at most 32° |
+| Overhead raise | Upper arm 145–180° from torso | ≤30° | Elbow bend at most 32° |
+| Shoulder press | Upper arm 150–180° from torso | 65–105° | Bent elbows in goalpost position, wrists above elbows |
+| Elbow curl | 95–165° of bend from straight | ≤30° | Upper arm within 30° of torso |
+| Wide arm curl | 95–150° of bend from straight | ≤30° | Upper arms held out at shoulder height |
+| Side bend | Torso tilt 15–35° | ≤6° | Bend to the selected side |
+| Side leg raise | Thigh 25–55° from vertical | ≤10° | Outward movement, knee nearly straight |
+| Mini squat | Knee bend 40–85° from straight | ≤15° | Limits on torso lean and thigh tilt |
+| Seated knee extension | Inside knee angle 150–180° | ≤110° | Thigh close to horizontal |
 
 The form score is the fraction of tracked frames passing the available checks, including rest frames. A high score alone does not imply a completed rep. Peak is the highest angle sustained for two consecutive tracked frames, using the smaller angle when tracking both sides. Out-of-plane movement, foreshortening, occlusion and camera tilt can affect readings. These demo thresholds have no clinical validation. Use only exercises appropriate for the participant.
 

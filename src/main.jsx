@@ -18,7 +18,7 @@ import {
 } from "lucide-react"
 import { Session, Library } from "./Session"
 import { useCamera } from "./useCamera"
-import { clock, sides, exercises } from "./exercises"
+import { clock, sideLabel, exercises } from "./exercises"
 import "./style.css"
 import "./pages.css"
 
@@ -83,12 +83,12 @@ const date = (id) =>
   })
 function exportCSV(rows) {
   const content = [
-    "Date UTC,Exercise,Arm,Duration seconds,Reps,Goal,Form score percent,Peak degrees,Tracked frames",
+    "Date UTC,Exercise,Tracked side,Duration seconds,Reps,Goal,Form score percent,Peak degrees,Tracked frames",
     ...rows.map((r) =>
       [
         new Date(r.id).toISOString(),
         exercises[r.idExercise].name,
-        sides[r.side],
+        sideLabel(r),
         r.seconds,
         r.reps,
         r.goal,
@@ -200,7 +200,7 @@ function Progress({ history, goLive, remove }) {
                         {[
                           "Date",
                           "Exercise",
-                          "Arm",
+                          "Tracked side",
                           "Reps",
                           "Time",
                           "Form",
@@ -216,7 +216,7 @@ function Progress({ history, goLive, remove }) {
                         <tr key={r.id}>
                           <td>{date(r.id)}</td>
                           <td>{exercises[r.idExercise].name}</td>
-                          <td>{sides[r.side]}</td>
+                          <td>{sideLabel(r)}</td>
                           <td>
                             {r.reps} / {r.goal}
                           </td>
@@ -293,10 +293,15 @@ function App() {
     open("summary")
   })
   const locked = camera.mode !== "preview"
+  const exercise = exercises[config.idExercise]
   const choose = (idExercise) => {
-    setConfig({ ...config, idExercise })
+    const next = exercises[idExercise]
+    const side =
+      (exercise.mode === "arms") !== (next.mode === "arms") ? Object.keys(next.sides)[0] : config.side
+    setConfig({ ...config, idExercise, side })
     camera.clearError()
     setPage(0)
+    window.scrollTo(0, 0)
   }
   const persist = (rows) => {
     setStorageError(!write(historyKey, rows))
@@ -381,7 +386,7 @@ function App() {
             <label>
               Track
               <select name="side" defaultValue={config.side} disabled={locked}>
-                {Object.entries(sides).map(([k, v]) => (
+                {Object.entries(exercise.sides).map(([k, v]) => (
                   <option value={k} key={k}>
                     {v}
                   </option>
@@ -407,7 +412,7 @@ function App() {
                 disabled={locked}
               />
             </label>
-            {locked && <p>End this session to change the arm, model or goal.</p>}
+            {locked && <p>End this session to change the side, model or goal.</p>}
             <label className="check">
               <input type="checkbox" name="overlay" defaultChecked={overlay} />
               Show pose overlay
@@ -449,12 +454,13 @@ function App() {
           <h3>Set up your camera</h3>
           <p>
             The preview shows example data. Choose an exercise, then select Start webcam. Allow camera
-            access and face the camera with your hips and outstretched hands in view.
+            access and follow the camera position in the guide. For leg exercises, include your ankles.
           </p>
           <h3>Complete a repetition</h3>
           <p>
-            Start with your arms down. Follow the guide and return to the start. The counter advances on
-            the return. Only try movements approved for you by your clinician. Stop if you feel pain.
+            Begin in the position shown in step one. Follow the guide and return to the start. The
+            counter advances on the return. Only try movements approved for you by your clinician. Stop
+            if you feel pain.
           </p>
           <h3>Your privacy</h3>
           <p>
@@ -475,22 +481,19 @@ function App() {
           <h3>Repetitions</h3>
           <p>
             One complete movement from rest to the target and back. Active tracking is set to{" "}
-            {sides[config.side].toLowerCase()}.
+            {sideLabel(config).toLowerCase()}.
           </p>
           <h3>
-            {config.idExercise === "curl" ? "Elbow flexion" : "Arm angle"} ·{" "}
-            {exercises[config.idExercise].range}
+            {exercise.metric} · {exercise.range}
           </h3>
           <p>
-            {config.idExercise === "curl"
-              ? "Bend measured from a straight elbow."
-              : "Upper arm angle measured from the torso."}{" "}
-            The display averages both sides when tracking both arms.
+            {exercise.description}
+            {config.side === "both" && " The display averages both arms."}
           </p>
           <h3>Form score</h3>
           <p>
-            Percentage of tracked frames that pass the checks available for visible joints. Keep your
-            wrists and hips in frame for all form checks. This demo is not a clinical assessment.
+            Percentage of tracked frames that pass the checks available for visible joints. This demo is
+            not a clinical assessment.
           </p>
         </Modal>
       )}
@@ -500,7 +503,7 @@ function App() {
           close={() => open("discard")}
         >
           <p>
-            {exercises[summary.idExercise].name} · {sides[summary.side]}
+            {exercises[summary.idExercise].name} · {sideLabel(summary)}
           </p>
           <div className="summary">
             {[

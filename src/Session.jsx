@@ -21,7 +21,7 @@ import {
   BookOpen,
   ScanLine,
 } from "lucide-react"
-import { exercises, sides, clock, Figure } from "./exercises"
+import { exercises, sideLabel, groups, instructions, clock, Figure } from "./exercises"
 
 const sample = {
   width: 1536,
@@ -57,10 +57,10 @@ function Skeleton({ data, preview }) {
             />
           ))}
       {Object.entries(pose).map(([side, arm]) => {
-        const points = ["wrist", "elbow", "shoulder", "hip"]
+        const points = ["wrist", "elbow", "shoulder", "hip", "knee", "ankle"]
           .filter((j) => arm[j])
           .map((j) => map(arm[j]))
-        const s = map(arm.shoulder)
+        const s = map(arm.knee || arm.shoulder)
         const sign = s[0] > 500 ? 1 : -1
         const x = Math.max(42, Math.min(958, s[0] + sign * 98))
         return (
@@ -311,7 +311,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
             <div>
               <span className="label">
                 <DraftingCompass />
-                {id === "curl" ? "Elbow flexion" : "Arm angle"}
+                {exercise.metric}
               </span>
               <strong>{angle === null ? "—" : angle + "°"}</strong>
             </div>
@@ -332,7 +332,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
               {paused
                 ? "Resume when you’re ready to continue."
                 : loading
-                  ? "Allow camera access and stand back so your upper body fits in the frame."
+                  ? instructions(exercise, side)[0][1]
                   : data.feedback}
             </p>
           </section>
@@ -372,12 +372,12 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
         <button className="guide-title" onClick={() => setGuide(!guide)} aria-expanded={guide}>
           <BookOpen size={21} />
           <h2>Exercise guide</h2>
-          <span>{sides[side]}</span>
+          <span>{sideLabel(config)}</span>
           <ChevronDown className={guide ? "up" : ""} size={19} />
         </button>
         {guide && (
           <div className="steps">
-            {exercise.steps.map(([heading, desc], i) => (
+            {instructions(exercise, side).map(([heading, desc], i) => (
               <div className="step" key={heading}>
                 <div className="picture">
                   <Figure id={id} step={i} side={side} />
@@ -398,20 +398,32 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
 }
 
 export function Library({ choose }) {
+  const [group, setGroup] = useState("All")
+  const matches = Object.entries(exercises).filter(([, ex]) => group === "All" || ex.group === group)
   return (
     <>
-      <div className="title-row">
+      <div className="title-row library-head">
         <h1>Exercises</h1>
+        <div className="categories" role="group" aria-label="Filter by body area">
+          {groups.map((item) => (
+            <button key={item} aria-pressed={item === group} onClick={() => setGroup(item)}>
+              {item}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="library">
-        {Object.entries(exercises).map(([id, ex]) => (
-          <article className="card" key={id}>
+        {matches.map(([id, ex]) => (
+          <article className="card" key={id} data-group={ex.group}>
             <div className="art">
+              <small>{ex.group}</small>
               <Figure id={id} />
             </div>
             <h2>{ex.name}</h2>
-            <p>{ex.steps[1][1]}</p>
-            <span>Target {ex.range}</span>
+            <p>{ex.steps[1][1].replaceAll("{side} ", "")}</p>
+            <span>
+              {ex.view} · {ex.metric} {ex.range}
+            </span>
             <button className="primary" onClick={() => choose(id)}>
               <ScanLine size={19} />
               Select exercise

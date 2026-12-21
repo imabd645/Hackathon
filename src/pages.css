@@ -62,6 +62,35 @@ form .primary,
   font-size: 24px;
   margin-top: 5px;
 }
+.categories {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.categories button {
+  border-radius: 20px;
+  min-height: 38px;
+  padding: 0 17px;
+  background: white;
+  border: 1px solid var(--line);
+}
+.categories button:hover {
+  background: var(--mint);
+}
+.categories [aria-pressed="true"],
+.categories [aria-pressed="true"]:hover {
+  background: var(--teal);
+  color: white;
+  border-color: var(--teal);
+}
+.library-head {
+  flex-wrap: wrap;
+}
+.popup {
+  max-height: min(53vh, 490px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .library,
 .totals {
   display: grid;
@@ -79,14 +108,35 @@ form .primary,
   flex-direction: column;
 }
 .art {
-  height: 230px;
+  position: relative;
+  height: 184px;
   border-radius: 14px;
   background: linear-gradient(145deg, #edf7f6, #d2eee9);
   margin-bottom: 20px;
 }
 .art svg {
-  height: 210px;
+  height: 168px;
   align-self: end;
+}
+.art small {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dark);
+  background: #ffffffcb;
+  border-radius: 16px;
+  padding: 5px 9px;
+}
+[data-group="Arms"] .art {
+  background: linear-gradient(135deg, #eff7ff, #d7e9fa);
+}
+[data-group="Core"] .art {
+  background: linear-gradient(135deg, #fff7ec, #fae9d3);
+}
+[data-group="Legs"] .art {
+  background: linear-gradient(135deg, #f4f3ff, #e2e2fa);
 }
 .library p {
   margin: 10px 0 20px;
@@ -342,7 +392,7 @@ td button:hover {
     padding-top: 62.5%;
   }
   .library {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .brand {
     font-size: 22px;
@@ -367,6 +417,27 @@ td button:hover {
   }
 }
 @media (max-width: 720px) {
+  .library {
+    grid-template-columns: 1fr;
+  }
+  .categories {
+    gap: 4px;
+  }
+  .categories button {
+    font-size: 12px;
+    padding: 0 10px;
+    min-height: 34px;
+  }
+  .title-row:has(.picker) {
+    flex-wrap: wrap;
+  }
+  .popup {
+    right: 0;
+    min-width: min(250px, 74vw);
+  }
+  .tools {
+    max-width: 100%;
+  }
   .navbar {
     height: 108px;
     padding-bottom: 45px;
@@ -601,6 +672,9 @@ td button:hover {
   }
 }
 @media (max-width: 380px) {
+  .title-row .tools {
+    margin-left: auto;
+  }
   .title-row {
     flex-wrap: wrap;
     gap: 12px;

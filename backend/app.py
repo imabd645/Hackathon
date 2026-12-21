@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from .pose import CameraPose
-from .tracker import Tracker, TARGETS
+from .tracker import Tracker, CATALOG
 
 app = FastAPI(title="Motive")
 DIST = Path(__file__).resolve().parents[1] / "dist"
@@ -52,7 +52,8 @@ async def track(socket: WebSocket, exercise: str, side: str, model: str = "full"
     if (
         origin.netloc != socket.headers.get("host")
         or origin.hostname not in ("127.0.0.1", "localhost", "::1")
-        or exercise not in TARGETS
+        or exercise not in CATALOG
+        or (side == "both" and CATALOG[exercise]["mode"] != "arms")
         or side not in ("both", "left", "right")
         or model not in ("lite", "full")
     ):

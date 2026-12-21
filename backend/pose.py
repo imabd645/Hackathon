@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
-JOINTS = {"shoulder": 11, "elbow": 13, "wrist": 15, "hip": 23}
+JOINTS = {"shoulder": 11, "elbow": 13, "wrist": 15, "hip": 23, "knee": 25, "ankle": 27}
 
 
 class CameraPose:
@@ -59,9 +59,8 @@ class CameraPose:
                     and 0 <= p.y <= 1
                 ):
                     arm[joint] = (p.x * image.width, p.y * image.height)
-            # A lateral or overhead raise only needs the upper arm. A wrist
-            # crossing the camera edge must not erase the shoulder and elbow.
-            if "shoulder" in arm and "elbow" in arm:
+            # The tracker decides which landmarks each exercise requires.
+            if "shoulder" in arm:
                 pose[side] = arm
         self.visible = set(pose)
         return pose

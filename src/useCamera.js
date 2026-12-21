@@ -7,7 +7,7 @@ const blank = {
   form: null,
   peak: 0,
   samples: 0,
-  feedback: "Face the camera with your arms at your sides.",
+  feedback: "Move into the starting position shown in the exercise guide.",
 }
 
 export function useCamera(video, onFinish) {
@@ -38,7 +38,7 @@ export function useCamera(video, onFinish) {
     setError(
       reason ||
         (session?.live && !session.last?.samples
-          ? "No movement data was captured. Make sure your upper body is visible before ending a session."
+          ? "No movement data was captured. Check the camera position in the exercise guide."
           : ""),
     )
     if (session?.last?.samples) {
