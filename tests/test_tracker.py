@@ -2,6 +2,7 @@ from math import radians, sin, cos
 import unittest
 
 from backend.tracker import Tracker
+from backend.app import HEADER, Stream
 
 
 def arm(sign, raise_angle=0, bend=0):
@@ -26,11 +27,16 @@ def pose(raised=0, bend=0):
 class MovementTest(unittest.TestCase):
     def setUp(self):
         self.tracker = Tracker("lateral", "both")
+        self.now = 0
+
+    def sample(self, p, delay=60):
+        self.now += delay
+        return self.tracker.update(p, self.now)
 
     def hold(self, *poses):
         for p in poses:
             for _ in range(4):
-                result = self.tracker.update(p)
+                result = self.sample(p)
         return result
 
     def test_cycles_and_holds(self):
@@ -41,8 +47,9 @@ class MovementTest(unittest.TestCase):
 
     def test_single_frame_spike(self):
         self.hold(pose())
-        self.tracker.update(pose(89))
+        self.sample(pose(89))
         self.assertEqual(self.hold(pose())["reps"], 0)
+        self.assertEqual(self.tracker.peak, 0)
 
     def test_bad_form_resets_current_cycle(self):
         for bad in (pose(90, 55), pose(130), dict(left=arm(1), right=arm(-1, 90))):
@@ -52,7 +59,7 @@ class MovementTest(unittest.TestCase):
 
     def test_occlusion(self):
         self.hold(pose(), pose(90))
-        self.assertFalse(self.tracker.update({})["angles"])
+        self.assertFalse(self.sample({})["angles"])
         self.assertEqual(self.hold(pose())["reps"], 0)
 
     def test_curl(self):
@@ -72,3 +79,120 @@ class MovementTest(unittest.TestCase):
         for a in bad.values():
             a["hip"] = a["hip"][0] + 90, 400
         self.assertIn("torso", self.hold(bad)["feedback"])
+
+    def test_different_capture_rates(self):
+        for interval in [16, 33, 66, 125, 200]:
+            self.setUp()
+            for degrees in (0, 35, 65, 88, 52, 4):
+                for _ in range(1 + 200 // interval):
+                    self.sample(pose(degrees), interval)
+            self.assertEqual(self.tracker.reps, 1, interval)
+
+    def test_fast_spike_does_not_count(self):
+        self.hold(pose())
+        for _ in range(5):
+            self.sample(pose(90), 16)
+        self.assertEqual(self.hold(pose())["reps"], 0)
+
+    def test_continuous_raises_without_endpoint_holds(self):
+        for cycle in (
+            [20, 35, 48, 61, 73, 84, 75, 64, 53, 41, 27, 17],
+            [45, 68, 85, 86, 85, 62, 45, 28, 20, 26],
+        ):
+            self.setUp()
+            self.hold(pose(12))
+            for expected in (1, 2, 3):
+                for a in cycle:
+                    self.sample(pose(a))
+                self.assertEqual(self.tracker.reps, expected)
+
+    def test_continuous_curl_and_overhead_raise(self):
+        for exercise, angles in [
+            ("curl", [10, 22, 40, 62, 83, 102, 88, 60, 44, 23, 12]),
+            ("overhead", [12, 22, 45, 75, 105, 130, 151, 129, 95, 62, 43, 24, 15]),
+        ]:
+            self.tracker = Tracker(exercise, "both")
+            for a in angles:
+                self.sample(pose(0, a) if exercise == "curl" else pose(a))
+            self.assertEqual(self.tracker.reps, 1)
+
+    def test_partial_and_one_sided_raises_do_not_count(self):
+        self.hold(pose())
+        for a in [20, 42, 58, 68, 67, 40, 22, 14] * 3:
+            self.sample(pose(a))
+        self.assertEqual(self.tracker.reps, 0)
+        self.hold({"left": arm(1, 90), "right": arm(-1)})
+        self.assertEqual(self.hold(pose())["reps"], 0)
+
+    def test_raises_with_cropped_hips_and_wrists(self):
+        for degrees in [12, 14, 42, 66, 85, 58, 43, 21, 12]:
+            frame = pose(degrees)
+            for a in frame.values():
+                del a["hip"]
+                if degrees < 25:
+                    del a["wrist"]
+            result = self.sample(frame)
+        self.assertEqual(result["reps"], 1)
+        self.assertNotIn("wrist", result["pose"]["left"])
+
+    def test_curl_requires_visible_wrist(self):
+        self.tracker = Tracker("curl", "left")
+        self.hold(pose())
+        cropped = pose(0, 115)
+        del cropped["left"]["wrist"]
+        self.assertFalse(self.hold(cropped)["angles"])
+        self.assertEqual(self.hold(pose())["reps"], 0)
+
+    def test_gap_recovery_only_at_same_pose(self):
+        self.hold(pose(), pose(86))
+        result = self.sample({})
+        self.assertFalse(result["pose"])
+        self.assertEqual(result["phase"], "lower")
+        self.sample(pose(87))
+        self.assertEqual(self.hold(pose())["reps"], 1)
+        self.hold(pose(90))
+        self.sample({})
+        self.sample(pose(90), 350)
+        self.assertEqual(self.hold(pose())["reps"], 1)
+
+    def test_unsampled_time_cannot_complete_return(self):
+        self.hold(pose(), pose(90))
+        self.sample(pose(), 600)
+        self.assertEqual(self.hold(pose())["reps"], 0)
+
+    def test_jitter_and_short_asymmetry(self):
+        self.hold(pose())
+        self.assertFalse(self.sample(dict(left=arm(1, 50), right=arm(-1)))["warning"])
+        self.hold(pose(80))
+        angles = [self.sample(pose(x), 32)["angles"]["left"] for x in [78, 82, 78, 82]]
+        self.assertLess(max(angles) - min(angles), 4)
+        self.assertEqual(self.hold(pose())["reps"], 1)
+
+    def test_crossed_raise_rejected(self):
+        self.hold(pose())
+        self.assertTrue(self.hold(pose(-85))["warning"])
+        self.assertEqual(self.hold(pose())["reps"], 0)
+
+    def test_pause_drops_pending_rep_and_rearms(self):
+        class FakeCamera:
+            def read(self, image, timestamp):
+                return pose(image[0])
+
+        stream = Stream(self.tracker)
+
+        def frame(number, shown, generation, angle):
+            packet = HEADER.pack(number, shown, generation, number * 110) + bytes(
+                [angle]
+            )
+            return stream.step(packet, FakeCamera())
+
+        for n, a in enumerate([0, 0, 90, 90, 0, 0], 1):
+            result = frame(n, n - 1, 0, a)
+        self.assertEqual(result["reps"], 1)
+        # Browser paused before painting frame 6, so only 1..5 were accepted.
+        resumed = frame(7, 5, 1, 0)
+        self.assertEqual(resumed["samples"], 6)
+        self.assertEqual(resumed["reps"], 0)
+        self.assertEqual(resumed["phase"], "start")
+        with self.assertRaises(ValueError):
+            frame(7, 7, 1, 0)

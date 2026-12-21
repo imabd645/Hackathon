@@ -40,26 +40,32 @@ function Skeleton({ data, preview }) {
   return (
     <svg
       className="skeleton"
+      data-frame={data.frame}
       preserveAspectRatio={preview ? "xMidYMid slice" : "xMidYMid meet"}
       viewBox={"0 0 1000 " + h}
       aria-hidden="true"
     >
       {pose.left &&
         pose.right &&
-        ["shoulder", "hip"].map((j) => (
-          <polyline
-            key={j}
-            points={[map(pose.left[j]), map(pose.right[j])].join(" ")}
-            className="bone core"
-          />
-        ))}
+        ["shoulder", "hip"]
+          .filter((j) => pose.left[j] && pose.right[j])
+          .map((j) => (
+            <polyline
+              key={j}
+              points={[map(pose.left[j]), map(pose.right[j])].join(" ")}
+              className="bone core"
+            />
+          ))}
       {Object.entries(pose).map(([side, arm]) => {
-        const [w, e, s, p] = ["wrist", "elbow", "shoulder", "hip"].map((j) => map(arm[j]))
+        const points = ["wrist", "elbow", "shoulder", "hip"]
+          .filter((j) => arm[j])
+          .map((j) => map(arm[j]))
+        const s = map(arm.shoulder)
         const sign = s[0] > 500 ? 1 : -1
         const x = Math.max(42, Math.min(958, s[0] + sign * 98))
         return (
           <g key={side}>
-            <polyline points={[w, e, s, p].join(" ")} className="bone" />
+            <polyline points={points.join(" ")} className="bone" />
             {angles[side] != null && preview && (
               <path
                 d={
@@ -76,7 +82,7 @@ function Skeleton({ data, preview }) {
                 className="arc"
               />
             )}
-            {[w, e, s, p].map(([cx, cy], i) => (
+            {points.map(([cx, cy], i) => (
               <g key={i}>
                 <circle cx={cx} cy={cy} r="14" fill="#10fbc9" opacity=".23" />
                 <circle cx={cx} cy={cy} r="8.5" fill="#11cba6" stroke="white" strokeWidth="3.6" />
@@ -205,7 +211,13 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
               <Figure id={id} side={side} overlay={overlay} />
             </div>
           )}
-          <video ref={video} muted playsInline autoPlay hidden={preview} />
+          <video ref={video} muted playsInline autoPlay aria-hidden="true" />
+          <canvas
+            ref={camera.display}
+            hidden={preview || !metrics.frame}
+            data-frame={metrics.frame}
+            aria-label="Analyzed webcam view"
+          />
           {overlay && !paused && (!preview || id === "lateral") && (
             <Skeleton data={data} preview={preview} />
           )}
@@ -231,11 +243,16 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
                   ? "Connecting"
                   : paused
                     ? "Paused"
-                    : data.warning && !angle
+                    : angle === null
                       ? "Finding pose"
                       : "Live"}
             </span>
             <span className="glass timer">
+              {!preview && !loading && (
+                <span className="live-reps" aria-live="polite">
+                  {data.reps} / {goal} reps
+                </span>
+              )}
               <Timer size={18} />
               {clock(preview ? 84 : seconds)}
             </span>
@@ -252,9 +269,6 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
             </button>
             {expanded && !preview && (
               <div className="wide-controls">
-                <span>
-                  {data.reps} / {goal} reps
-                </span>
                 <button onClick={pause}>{paused ? "Resume" : "Pause"}</button>
                 <button onClick={() => finish()}>End</button>
               </div>

@@ -324,7 +324,14 @@ input:not([type="checkbox"]) {
   pointer-events: none;
   background: linear-gradient(#0d18241a, transparent 20%, transparent 70%, #09142285);
 }
-.stage video,
+.stage video {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.stage canvas,
 .skeleton,
 .photo,
 .alt {
@@ -336,7 +343,7 @@ input:not([type="checkbox"]) {
   transform: translate(-50%, -50%);
   object-fit: contain;
 }
-.stage video {
+.stage canvas {
   transform: translate(-50%, -50%) scaleX(-1);
 }
 .stage.demo:not(.expanded) .photo {
@@ -426,6 +433,12 @@ input:not([type="checkbox"]) {
 }
 .badge .amber {
   background: #ffca70;
+}
+.live-reps {
+  font-weight: 700;
+  color: #91ffe2;
+  border-right: 1px solid #ffffff55;
+  padding-right: 9px;
 }
 .timer {
   font-variant-numeric: tabular-nums;

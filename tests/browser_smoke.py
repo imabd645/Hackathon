@@ -1,6 +1,7 @@
 """Run with the built app served on port 8000. No physical camera access."""
 
 from pathlib import Path
+import os
 from playwright.sync_api import sync_playwright, expect
 
 with sync_playwright() as pw:
@@ -16,34 +17,69 @@ with sync_playwright() as pw:
       navigator.mediaDevices.getUserMedia = async () => {
         const canvas = document.createElement('canvas')
         canvas.width = 900
-        canvas.height = 600
+        canvas.height = location.search.includes('cropped') ? 408 : 600
         const frames = await Promise.all(['rest','raise'].map(async name => {
           const img = new Image()
           img.src = '/' + name + '.png'
           await img.decode()
           return img
         }))
-        window.draw = n => canvas.getContext('2d').drawImage(frames[n],0,0,900,600)
+        const ctx = canvas.getContext('2d')
+        let current = 0
+        window.draw = n => {
+          current = n
+          ctx.drawImage(frames[n],0,0,900,600)
+          ctx.fillStyle = n ? 'red' : 'blue'
+          ctx.fillRect(0,0,30,30)
+        }
         draw(0)
-        return canvas.captureStream(15)
+        const timer = setInterval(() => {if (!window.stall) draw(current)}, 33)
+        const stream = canvas.captureStream(30)
+        stream.getTracks()[0].addEventListener("ended", () => clearInterval(timer))
+        return stream
       }
     """)
-    page.goto("http://127.0.0.1:8000/", wait_until="networkidle")
+    page.goto(
+        os.getenv("MOTIVE_URL", "http://127.0.0.1:8000/"), wait_until="networkidle"
+    )
 
     def click(label):
         page.get_by_role("button", name=label, exact=True).click(timeout=5000)
+
+    def check_sync(raised):
+        frame, overlay, red, blue, angle = page.evaluate("""() => {
+          const c = document.querySelector('.stage canvas')
+          const svg = document.querySelector('.skeleton')
+          const [r, ,b] = c.getContext('2d').getImageData(5,5,1,1).data
+          return [c.dataset.frame,svg.dataset.frame,r,b,parseInt(svg.querySelector('text').textContent)]
+        }""")
+        assert frame and frame == overlay
+        assert (red > blue) == raised and (angle > 60) == raised
+        if not raised and "cropped" in page.url:
+            # Each of the four visible joints has two circles. Hips and wrists
+            # fall outside this camera view when the arms are at rest.
+            expect(page.locator(".skeleton circle")).to_have_count(8)
 
     click("Patient profile")
     page.get_by_label("Display name").fill("Test participant")
     click("Save profile")
     expect(page.locator(".profile")).to_contain_text("Test participant")
     click("Session settings")
-    page.get_by_label("Repetition goal").fill("1")
+    page.get_by_label("Detection model").select_option(
+        os.getenv("MOTIVE_MODEL", "full")
+    )
+    page.get_by_label("Repetition goal").fill("3")
     click("Apply settings")
     click("Start webcam")
     cue = page.locator(".cue p")
     expect(cue).to_contain_text("Raise out", timeout=70000)
     print("Rest detected", flush=True)
+    check_sync(False)
+    page.evaluate("window.stall = true")
+    expect(cue).to_contain_text("Waiting for fresh camera frames", timeout=4000)
+    expect(page.locator(".skeleton")).to_have_count(0)
+    page.evaluate("window.stall = false")
+    expect(cue).to_contain_text("Raise out", timeout=6000)
     click("Pause")
     expect(page.locator(".badge")).to_contain_text("Paused")
     click("Resume")
@@ -51,10 +87,27 @@ with sync_playwright() as pw:
     page.evaluate("draw(1)")
     expect(cue).to_contain_text("Target reached", timeout=6000)
     print("Raise detected", flush=True)
+    check_sync(True)
+    click("Pause")
     page.evaluate("draw(0)")
+    click("Resume")
+    expect(cue).to_contain_text("Raise out", timeout=6000)
+    expect(page.locator(".rep strong")).to_contain_text("0 / 3")
+    check_sync(False)
+    for rep in range(1, 4):
+        page.evaluate("draw(1)")
+        expect(cue).to_contain_text("Target reached", timeout=6000)
+        page.evaluate("draw(0)")
+        if rep < 3:
+            expect(page.locator(".rep strong")).to_contain_text(
+                f"{rep} / 3", timeout=6000
+            )
+            expect(page.locator(".live-reps")).to_contain_text(f"{rep} / 3 reps")
+            print(f"Live counters show {rep} / 3", flush=True)
     expect(page.locator("dialog")).to_contain_text("Goal reached", timeout=6000)
+    expect(page.locator("dialog")).to_contain_text("3 / 3")
     click("Save session")
-    expect(page.locator("tbody")).to_contain_text("1 / 1")
+    expect(page.locator("tbody")).to_contain_text("3 / 3")
     page.reload()
     click("Progress")
     click("Therapist")

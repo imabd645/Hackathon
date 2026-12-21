@@ -244,7 +244,7 @@ function Progress({ history, goLive, remove }) {
                 </div>
                 {therapist && (
                   <p>
-                    Peak is the largest observed arm angle or elbow flexion. With both arms selected, it
+                    Peak is the highest angle sustained across two readings. With both arms selected, it
                     uses the smaller angle in each frame. Values are estimates from a single camera.
                   </p>
                 )}
@@ -282,7 +282,7 @@ function App() {
   const [page, setPage] = useState(0)
   const [dialog, open] = useState("")
   const [overlay, setOverlay] = useState(true)
-  const [config, setConfig] = useState({ idExercise: "lateral", goal: 10, side: "both" })
+  const [config, setConfig] = useState({ idExercise: "lateral", goal: 10, side: "both", model: "full" })
   const [history, setHistory] = useState(() => read(historyKey, []))
   const [name, setName] = useState(() => read("motive.name", "Alex Morgan"))
   const [summary, setSummary] = useState()
@@ -367,7 +367,13 @@ function App() {
             onSubmit={(e) => {
               e.preventDefault()
               const f = new FormData(e.target)
-              if (!locked) setConfig({ ...config, goal: Number(f.get("goal")), side: f.get("side") })
+              if (!locked)
+                setConfig({
+                  ...config,
+                  goal: Number(f.get("goal")),
+                  side: f.get("side"),
+                  model: f.get("model"),
+                })
               setOverlay(f.has("overlay"))
               close()
             }}
@@ -383,6 +389,13 @@ function App() {
               </select>
             </label>
             <label>
+              Detection model
+              <select name="model" defaultValue={config.model} disabled={locked}>
+                <option value="full">Full · Detailed tracking</option>
+                <option value="lite">Lite · Lower CPU use</option>
+              </select>
+            </label>
+            <label>
               Repetition goal
               <input
                 name="goal"
@@ -394,7 +407,7 @@ function App() {
                 disabled={locked}
               />
             </label>
-            {locked && <p>End this session to change arms or the goal.</p>}
+            {locked && <p>End this session to change the arm, model or goal.</p>}
             <label className="check">
               <input type="checkbox" name="overlay" defaultChecked={overlay} />
               Show pose overlay
@@ -440,8 +453,8 @@ function App() {
           </p>
           <h3>Complete a repetition</h3>
           <p>
-            Start with your arms down. Follow the guide and return to the start. Pause briefly at each
-            end. Only try movements approved for you by your clinician. Stop if you feel pain.
+            Start with your arms down. Follow the guide and return to the start. The counter advances on
+            the return. Only try movements approved for you by your clinician. Stop if you feel pain.
           </p>
           <h3>Your privacy</h3>
           <p>
@@ -476,8 +489,8 @@ function App() {
           </p>
           <h3>Form score</h3>
           <p>
-            Percentage of tracked frames that pass the posture, alignment and angle checks. This demo is
-            not a clinical assessment.
+            Percentage of tracked frames that pass the checks available for visible joints. Keep your
+            wrists and hips in frame for all form checks. This demo is not a clinical assessment.
           </p>
         </Modal>
       )}
