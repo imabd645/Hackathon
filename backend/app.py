@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .origins import ALLOWED_HOSTS, expected_origin
 from .pose import CameraPose
-from .tracker import Tracker
+from .tracker import Tracker, supports_side
 from . import accounts
 
 
@@ -88,7 +88,8 @@ class Stream:
             self.pending.reset_motion()
         self.number, self.timestamp, self.generation = number, timestamp, generation
         pose = camera.read(memoryview(packet)[HEADER.size :], timestamp)
-        return dict(frame=number, **self.pending.update(pose, timestamp))
+        data = self.pending.update(pose, timestamp, getattr(camera, "confidence", None))
+        return dict(frame=number, **data)
 
 
 @app.websocket("/api/track/{exercise}/{side}")
@@ -103,8 +104,7 @@ async def track(socket: WebSocket, exercise: str, side: str, model: str = "full"
         or not user
         or not rule
         or rule.get("archived")
-        or (side == "both" and rule["mode"] != "arms")
-        or side not in ("both", "left", "right")
+        or not supports_side(rule.get("movement", exercise), side)
         or model not in ("lite", "full")
     ):
         await socket.close(code=1008)

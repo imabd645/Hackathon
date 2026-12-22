@@ -18,7 +18,7 @@ class CameraPose:
         if model not in ("full", "lite"):
             raise ValueError("Unknown pose model")
         self.model = model
-        self.visible = set()
+        self.confidence = {}
         options = vision.PoseLandmarkerOptions(
             base_options=mp.tasks.BaseOptions(
                 model_asset_buffer=(
@@ -43,24 +43,27 @@ class CameraPose:
         image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
         result = self.detector.detect_for_video(image, timestamp_ms)
         if not result.pose_landmarks:
-            self.visible.clear()
+            self.confidence = {}
             return {}
         points = result.pose_landmarks[0]
         pose = {}
+        confidence = {}
         for offset, side in enumerate(("left", "right")):
             arm = {}
-            # Hysteresis prevents borderline confidence flickering on and off.
-            threshold = 0.48 if side in self.visible else 0.60
+            scores = {}
+            # Keep confidence per joint so a visible shoulder cannot qualify a
+            # newly appearing low-confidence knee or ankle.
+            previous = self.confidence.get(side, {})
             for joint, index in JOINTS.items():
                 p = points[index + offset]
-                if (
-                    min(p.presence, p.visibility) >= threshold
-                    and 0 <= p.x <= 1
-                    and 0 <= p.y <= 1
-                ):
+                score = min(p.presence, p.visibility)
+                threshold = 0.48 if joint in previous else 0.60
+                if score >= threshold and 0 <= p.x <= 1 and 0 <= p.y <= 1:
+                    scores[joint] = score
                     arm[joint] = (p.x * image.width, p.y * image.height)
             # The tracker decides which landmarks each exercise requires.
             if "shoulder" in arm:
                 pose[side] = arm
-        self.visible = set(pose)
+                confidence[side] = scores
+        self.confidence = confidence
         return pose

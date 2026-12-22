@@ -24,7 +24,7 @@ from pydantic import (
 )
 
 from .origins import LOCAL_HOSTS
-from .tracker import CATALOG
+from .tracker import CATALOG, supports_side
 
 DB = Path(
     os.environ.get("MOTIVE_DB", Path(__file__).resolve().parents[1] / "motive.sqlite3")
@@ -124,7 +124,7 @@ class Archive(Input):
 class Workout(Input):
     id: int = Field(gt=0, lt=10**14)
     idExercise: str
-    side: Literal["both", "left", "right"]
+    side: Literal["both", "left", "right", "auto"]
     model: Literal["full", "lite"]
     goal: int = Field(ge=1, le=30)
     reps: int = Field(ge=0, le=30)
@@ -303,7 +303,7 @@ def save(data: Workout, user=Depends(current)):
     if (
         not exercise
         or data.reps > data.goal
-        or (data.side == "both" and exercise["mode"] != "arms")
+        or not supports_side(exercise.get("movement", data.idExercise), data.side)
     ):
         raise HTTPException(422, "Invalid session details.")
     with database() as db:

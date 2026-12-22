@@ -103,15 +103,17 @@ function Explorer({ onStart }) {
               </select>
               <ChevronDown size={20} />
             </div>
-            {instructions(ex, "left").map(([title, description], i) => (
-              <button key={i} aria-pressed={step === i} onClick={() => setStep(i)}>
-                <span>{i + 1}</span>
-                <div>
-                  <b>{title}</b>
-                  <p>{description}</p>
-                </div>
-              </button>
-            ))}
+            {instructions(ex, ex.movement === "squat" ? "auto" : "left").map(
+              ([title, description], i) => (
+                <button key={i} aria-pressed={step === i} onClick={() => setStep(i)}>
+                  <span>{i + 1}</span>
+                  <div>
+                    <b>{title}</b>
+                    <p>{description}</p>
+                  </div>
+                </button>
+              ),
+            )}
             {onStart && (
               <button className="primary" onClick={() => onStart(id)}>
                 Use this exercise <ArrowRight size={17} />

@@ -313,7 +313,11 @@ function App({ state, setState, refresh }) {
   const choose = (idExercise) => {
     const next = exercises[idExercise]
     const side =
-      (exercise.mode === "arms") !== (next.mode === "arms") ? Object.keys(next.sides)[0] : config.side
+      !next.sides[config.side] ||
+      (exercise.mode === "arms") !== (next.mode === "arms") ||
+      (next.movement === "squat" && exercise.movement !== "squat")
+        ? Object.keys(next.sides)[0]
+        : config.side
     setConfig({ ...config, idExercise, side, goal: next.goal || (exercise.goal ? 10 : config.goal) })
     camera.clearError()
     setPage(0)
@@ -439,6 +443,12 @@ function App({ state, setState, refresh }) {
                 ))}
               </select>
             </label>
+            {exercise.movement === "squat" && (
+              <p>
+                Auto follows a visible leg from either side. Select Left leg or Right leg to lock
+                tracking to that side.
+              </p>
+            )}
             <label>
               Detection model
               <select name="model" defaultValue={config.model} disabled={locked}>
@@ -534,8 +544,8 @@ function App({ state, setState, refresh }) {
           </p>
           <h3>Your privacy</h3>
           <p>
-            The Motive server processes webcam frames in memory. Saved measurements belong to your account
-            on that server. Use Progress to review, export or delete them.
+            The Motive server processes webcam frames in memory. Saved measurements belong to your
+            account on that server. Use Progress to review, export or delete them.
           </p>
           <button className="primary" onClick={close}>
             Got it

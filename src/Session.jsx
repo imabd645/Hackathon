@@ -120,14 +120,24 @@ function CameraCheck({ camera, exercise, side }) {
   const { mode, metrics, spoken, canSpeak, toggleSpeech, speechError } = camera
   const preview = mode === "preview"
   const visible = mode === "live" && Boolean(Object.keys(metrics.angles).length)
-  const ready = visible && metrics.started && metrics.phase !== "start"
-  const position = exercise.mode === "profile" ? side + " side to camera" : "face the camera"
+  const ready = visible && metrics.started && metrics.phase !== "start" && !metrics.warning
+  const tracking = visible && metrics.trackedSide
+  const position =
+    side === "auto"
+      ? tracking
+        ? "tracking " + tracking + " leg"
+        : "either side to camera"
+      : exercise.mode === "profile"
+        ? side + " side to camera"
+        : "face the camera"
   const framing =
-    exercise.mode === "arms"
-      ? "Keep your shoulders, elbows and hands in view."
-      : exercise.mode === "torso"
-        ? "Show both shoulders and hips."
-        : "Keep your shoulders through your ankles in view."
+    exercise.movement === "squat"
+      ? "Stand sideways with your shoulder, hip, knee and ankle in view."
+      : exercise.mode === "arms"
+        ? "Keep your shoulders, elbows and hands in view."
+        : exercise.mode === "torso"
+          ? "Show both shoulders and hips."
+          : "Keep your shoulders through your ankles in view."
   const status = preview
     ? "Camera setup"
     : mode === "loading"
@@ -140,12 +150,16 @@ function CameraCheck({ camera, exercise, side }) {
             ? "Joints visible"
             : "Checking camera"
   let message = framing
-  if (mode === "live" && !ready) {
+  if (mode === "live" && metrics.warning) {
+    message = metrics.feedback
+  } else if (mode === "live" && !ready) {
     message = visible ? "Match the starting position in the guide." : metrics.feedback
   } else if (ready) {
     message =
       "Required joints visible. " +
-      (metrics.phase === "lower" ? "Return to the start to count this rep." : "Ready for your next rep.")
+      (metrics.phase === "lower"
+        ? "Return to the start to count this rep."
+        : "Follow the movement in the guide.")
   }
   return (
     <section className="card camera-check" aria-label="Camera setup check">
@@ -224,6 +238,7 @@ export function Session({ exercises, camera, video, config, choose, open, overla
     loading = mode === "loading"
   const exercise = exercises[id]
   const movement = exercise.movement
+  const guideSide = side === "auto" && !preview ? metrics.trackedSide || side : side
   const showPhoto = movement === "lateral" && !exercise.goal
   const data = preview
     ? {
@@ -513,10 +528,10 @@ export function Session({ exercises, camera, video, config, choose, open, overla
         </button>
         {guide && (
           <div className="steps">
-            {instructions(exercise, side).map(([heading, desc], i) => (
+            {instructions(exercise, guideSide).map(([heading, desc], i) => (
               <div className="step" key={heading}>
                 <div className="picture">
-                  <Figure id={movement} target={exercise.illustrationAngle} step={i} side={side} />
+                  <Figure id={movement} target={exercise.illustrationAngle} step={i} side={guideSide} />
                 </div>
                 <div>
                   <h3>

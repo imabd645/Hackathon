@@ -59,6 +59,28 @@ def body_scale(points):
     return 10
 
 
+def supports_side(exercise, side):
+    return (
+        side in SIDES
+        or (side == "both" and CATALOG[exercise]["mode"] == "arms")
+        or (side == "auto" and exercise == "squat")
+    )
+
+
+def front_facing(pose):
+    # A side view projects the two shoulders and hips close together.
+    # Require both pairs to reject a view, since the far side can be hidden.
+    if not all("shoulder" in pose.get(s, {}) and "hip" in pose[s] for s in SIDES):
+        return False
+    left, right = pose["left"], pose["right"]
+    torso = sum(dist(leg["shoulder"], leg["hip"]) for leg in (left, right)) / 2
+    return (
+        torso > 5
+        and abs(left["shoulder"][0] - right["shoulder"][0]) > 0.52 * torso
+        and abs(left["hip"][0] - right["hip"][0]) > 0.28 * torso
+    )
+
+
 def required_joints(exercise):
     mode = CATALOG[exercise]["mode"]
     if mode == "torso":
@@ -131,12 +153,13 @@ class Tracker:
         self.exercise = exercise
         self.rule = rule or CATALOG[exercise]
         self.mode = self.rule["mode"]
-        if side == "both" and self.mode != "arms":
-            raise ValueError("Choose a single side for this movement")
-        self.side = side
+        if not supports_side(exercise, side):
+            raise ValueError("Unsupported tracking side for this movement")
+        self.auto_side = side == "auto"
+        self.side = "left" if self.auto_side else side
         self.rest = self.rule["rest"]
         self.required = required_joints(exercise)
-        self.sides = SIDES if side == "both" else (side,)
+        self.sides = SIDES if side == "both" else (self.side,)
         self.low, self.high = self.rule["low"], self.rule["high"]
         self.reps = self.samples = self.good = self.peak = 0
         self.missed = None
@@ -227,6 +250,7 @@ class Tracker:
         return dict(
             reps=self.reps,
             angles=angles or {},
+            trackedSide=self.side if self.mode == "profile" and angles else None,
             pose=self.pose if angles else {},
             feedback=message,
             started=self.started,
@@ -238,15 +262,22 @@ class Tracker:
             samples=self.samples,
         )
 
-    def lost(self, now, missing=None):
+    def lost(self, now, missing=None, hint=None):
         self.hold_since = self.error_since = self.previous_peak = None
         self.previous_distance = None
         if self.last_seen is not None and now - self.last_seen <= DROPOUT_MS:
             self.missing = True
-            return self.result("Reacquiring your pose…", warning=True)
+            return self.result(hint or "Reacquiring your pose…", warning=True)
         self.reset_motion(
-            "The camera lost sight of a required joint during the movement."
+            hint or "The camera lost sight of a required joint during the movement."
         )
+        if hint:
+            return self.result(hint, warning=True)
+        if self.auto_side:
+            return self.result(
+                "Stand side-on. Keep one full side visible from shoulder to ankle.",
+                warning=True,
+            )
         if missing:
             return self.result(f"Bring your {missing} into view.", warning=True)
         if self.mode == "profile":
@@ -256,6 +287,45 @@ class Tracker:
             )
         joints = ", ".join(self.required[:-1]) + " and " + self.required[-1]
         return self.result(f"Keep your {joints} in view.", warning=True)
+
+    def select_squat_side(self, pose, confidence):
+        """Use a complete leg chain. Never splice opposite knees and ankles."""
+        candidates = {}
+        for side, leg in pose.items():
+            if not all(j in leg for j in self.required):
+                continue
+            thigh = dist(leg["hip"], leg["knee"])
+            shin = dist(leg["knee"], leg["ankle"])
+            if dist(leg["shoulder"], leg["hip"]) < 5 or min(thigh, shin) < max(
+                5, 0.45 * max(thigh, shin)
+            ):
+                continue
+            scores = confidence.get(side, {})
+            candidates[side] = min(scores.get(j, 1.0) for j in self.required)
+        if not candidates:
+            return False
+        # Prefer the current leg even when visibility scores trade places.
+        if self.pose and self.side in candidates:
+            return True
+        selected = max(candidates, key=candidates.get)
+        if self.pose and selected != self.side:
+            previous, replacement = self.pose[self.side], pose[selected]
+            scale = body_scale(previous)
+            old_angle, _ = lower_measurement("squat", self.side, self.pose)
+            new_angle, _ = lower_measurement("squat", selected, pose)
+            if abs(old_angle - new_angle) > 18 or any(
+                dist(previous[j], replacement[j]) > 0.32 * scale for j in self.required
+            ):
+                # A different posture cannot supply a missing endpoint. Normal
+                # dropout handling will rearm from standing if the gap persists.
+                return False
+            # Start filtering the new side from its own coordinates.
+            self.pose = {}
+            self.hold_since = self.previous_distance = self.previous_peak = None
+            self.missing = False
+        self.side = selected
+        self.sides = (selected,)
+        return True
 
     def select_pose(self, pose):
         # Retain only the joints used by the movement and its overlay.
@@ -281,6 +351,13 @@ class Tracker:
     def measurements(self, filtered):
         if self.mode != "arms":
             value, issue = lower_measurement(self.exercise, self.side, filtered)
+            if self.exercise == "squat" and value >= self.low and not issue:
+                leg = filtered[self.side]
+                thigh = vector(leg["hip"], leg["knee"])
+                if leg["ankle"][1] <= leg["knee"][1] or angle((0, 10), thigh) < min(
+                    12, self.low * 0.28
+                ):
+                    issue = "Keep both feet planted and show your hips and knees from the side."
             if value > self.high and not issue:
                 issue = "Return toward the start to stay in the target range."
             return [value], issue
@@ -337,13 +414,20 @@ class Tracker:
             return "Lower slightly to stay within the target range."
         return None
 
-    def update(self, pose, now):
+    def update(self, pose, now, confidence=None):
         """Use capture time in milliseconds, independent of inference latency."""
         dt = now - self.last_seen if self.last_seen is not None else 0
         if dt > GAP_MS or self.missing and dt > DROPOUT_MS:
             self.reset_motion(
                 "Tracking was interrupted before the movement was complete."
             )
+        if self.mode == "profile" and front_facing(pose):
+            return self.lost(
+                now,
+                hint="Turn sideways to the camera so your shoulders and hips line up.",
+            )
+        if self.auto_side and not self.select_squat_side(pose, confidence or {}):
+            return self.lost(now)
         detected = pose
         pose = self.select_pose(detected)
         if not pose:

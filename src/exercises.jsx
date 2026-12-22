@@ -3,6 +3,7 @@ import catalog from "./exercises.json"
 
 const arms = { both: "Both arms", left: "Left arm", right: "Right arm" }
 const legs = { left: "Left leg", right: "Right leg" }
+const squatSides = { auto: "Auto · visible leg", ...legs }
 const directions = { left: "Left side", right: "Right side" }
 // Keep custom targets inside the illustrated joint's range of motion.
 function illustrationAngle(ex, id) {
@@ -21,7 +22,14 @@ export const buildCatalog = (items) =>
         movement: ex.movement || id,
         illustrationAngle: illustrationAngle(ex, id),
         range: ex.low + "–" + ex.high + "°",
-        sides: ex.mode === "arms" ? arms : ex.mode === "torso" ? directions : legs,
+        sides:
+          (ex.movement || id) === "squat"
+            ? squatSides
+            : ex.mode === "arms"
+              ? arms
+              : ex.mode === "torso"
+                ? directions
+                : legs,
         view: ex.mode === "profile" ? "Side view" : "Front view",
       },
     ]),
@@ -32,7 +40,12 @@ export function sideLabel(session, exercises) {
   return exercises[session.idExercise].sides[session.side]
 }
 export function instructions(ex, side) {
-  return ex.steps.map(([title, desc]) => [title, desc.replaceAll("{side}", side)])
+  return ex.steps.map(([title, desc]) => [
+    title,
+    side === "auto"
+      ? desc.replaceAll("your {side} side", "either side").replaceAll("{side}", "visible")
+      : desc.replaceAll("{side}", side),
+  ])
 }
 export function clock(seconds) {
   return [Math.floor(seconds / 60), seconds % 60].map((v) => String(v).padStart(2, "0")).join(":")

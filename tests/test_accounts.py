@@ -88,6 +88,23 @@ class AccountTest(TestCase):
             403,
         )
 
+    def test_automatic_tracking_only_for_squats(self):
+        self.signup(OWNER)
+        workout = dict(
+            id=202, idExercise="squat", side="auto", model="full", reps=2,
+            goal=5, form=90, seconds=9, samples=50, peak=57,
+        )
+        self.assertEqual(self.client.post("/api/workouts",json=workout).status_code,200)
+        self.assertEqual(self.state()["history"], [workout])
+        for movement in ("extension","lateral"):
+            bad = {**workout,"idExercise":movement}
+            self.assertEqual(self.client.post("/api/workouts",json=bad).status_code,422)
+            with self.assertRaises(WebSocketDisconnect):
+                with self.client.websocket_connect(
+                    f"/api/track/{movement}/auto",headers={"origin":"http://127.0.0.1"}
+                ):
+                    self.fail("auto was accepted outside a squat")
+
     def test_saved_results_are_private(self):
         self.signup(OWNER)
         workout = dict(
