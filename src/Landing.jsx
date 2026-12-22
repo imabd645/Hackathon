@@ -5,6 +5,7 @@ import {
   ChartNoAxesCombined,
   ChevronDown,
   CirclePlay,
+  Play,
   ListChecks,
   ScanLine,
   Video,
@@ -12,6 +13,7 @@ import {
   CameraOff,
   Plus,
 } from "lucide-react"
+import { PreviewButton } from "./ExercisePreview"
 import { ExamplePhoto } from "./Session"
 import { exercises, Figure, instructions } from "./exercises"
 
@@ -70,7 +72,7 @@ function Explorer({ onStart }) {
           position.
         </p>
         <div className="explorer-grid">
-          <div className="sample-diagram">
+          <PreviewButton className="sample-diagram" exercise={ex}>
             <span>
               <Video size={16} /> {ex.view}
             </span>
@@ -78,7 +80,10 @@ function Explorer({ onStart }) {
             <strong>
               {ex.metric} · Target {ex.range}
             </strong>
-          </div>
+            <span className="watch-label">
+              <Play size={14} fill="currentColor" /> Play preview
+            </span>
+          </PreviewButton>
           <div className="sample-guide">
             <label htmlFor="movement">Exercise</label>
             <div className="sample-select">
@@ -190,9 +195,15 @@ export function Landing({ onStart }) {
             <div className="home-preview">
               <div className="stage demo">
                 <ExamplePhoto overlay={overlay} />
-                <span className="glass">
-                  <ScanLine size={17} /> Tracking preview
-                </span>
+                <PreviewButton
+                  className="watch-stage"
+                  exercise={exercises.lateral}
+                  label="Tracking preview"
+                >
+                  <span className="glass">
+                    <Play size={15} fill="currentColor" /> Tracking preview
+                  </span>
+                </PreviewButton>
                 <div className="preview-caption">
                   <b>{exercises.lateral.name}</b>
                   <button className="glass" aria-pressed={overlay} onClick={() => setOverlay(!overlay)}>

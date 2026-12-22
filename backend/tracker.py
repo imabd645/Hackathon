@@ -139,10 +139,17 @@ class Tracker:
         self.sides = SIDES if side == "both" else (side,)
         self.low, self.high = self.rule["low"], self.rule["high"]
         self.reps = self.samples = self.good = self.peak = 0
+        self.missed = None
+        self.started = False
+        self.phase = "start"
         self.reset_motion()
 
-    def reset_motion(self):
+    def reset_motion(self, reason="Tracking paused before the movement was complete."):
+        if self.phase == "lower" or (self.phase == "raise" and self.attempt_peak):
+            self.missed = reason
         self.phase = "start"
+        self.attempt_peak = 0
+        self.return_low = None
         self.hold_since = self.error_since = self.last_seen = None
         self.complete_until = 0
         self.pose = {}
@@ -150,7 +157,38 @@ class Tracker:
         self.previous_distance = None
         self.missing = False
 
+    def check_attempt(self, values):
+        # A partial excursion must leave the rest band before a return matters.
+        # Use the limiting side, just as the rep counter does.
+        gap = (self.low - self.rest) * 0.25
+        if self.phase == "raise":
+            if min(values) >= self.rest + gap:
+                self.complete_until = 0
+                self.attempt_peak = max(self.attempt_peak, min(values))
+            elif self.attempt_peak and max(values) <= self.rest:
+                self.missed = (
+                    f"The movement reached {int(self.attempt_peak)}° before returning. "
+                    f"The target starts at {self.low}°."
+                    if self.attempt_peak < self.low
+                    else "The target appeared too briefly to confirm. Pause there briefly before returning."
+                )
+                self.attempt_peak = 0
+        elif self.phase == "lower":
+            if max(values) <= self.low - gap:
+                self.return_low = min(
+                    self.low if self.return_low is None else self.return_low,
+                    max(values),
+                )
+            elif self.return_low is not None and min(values) >= self.low:
+                self.missed = (
+                    f"The return stopped above the starting range of {self.rest}° or less."
+                    if self.return_low > self.rest
+                    else "The return was too brief to confirm. Pause at the starting position."
+                )
+                self.return_low = None
+
     def advance(self, values, now):
+        self.check_attempt(values)
         # Signed distance is positive before reaching the requested endpoint.
         # A nearby sample on the approach or departure confirms a moving rep.
         # Isolated jumps straight between rest and target still need a hold.
@@ -176,10 +214,14 @@ class Tracker:
             if now - self.hold_since < HOLD_MS:
                 return
         self.hold_since = self.previous_distance = None
+        self.attempt_peak = 0
+        self.return_low = None
         if self.phase == "lower":
+            self.missed = None
             self.reps += 1
             self.complete_until = now + 850
         self.phase = "lower" if self.phase == "raise" else "raise"
+        self.started = True
 
     def result(self, message, angles=None, warning=False):
         return dict(
@@ -187,6 +229,8 @@ class Tracker:
             angles=angles or {},
             pose=self.pose if angles else {},
             feedback=message,
+            started=self.started,
+            missed=self.missed,
             warning=warning,
             phase=self.phase,
             peak=self.peak,
@@ -194,13 +238,17 @@ class Tracker:
             samples=self.samples,
         )
 
-    def lost(self, now):
+    def lost(self, now, missing=None):
         self.hold_since = self.error_since = self.previous_peak = None
         self.previous_distance = None
         if self.last_seen is not None and now - self.last_seen <= DROPOUT_MS:
             self.missing = True
             return self.result("Reacquiring your pose…", warning=True)
-        self.reset_motion()
+        self.reset_motion(
+            "The camera lost sight of a required joint during the movement."
+        )
+        if missing:
+            return self.result(f"Bring your {missing} into view.", warning=True)
         if self.mode == "profile":
             return self.result(
                 f"Turn your {self.side} side toward the camera. Show your shoulder to ankle.",
@@ -293,10 +341,24 @@ class Tracker:
         """Use capture time in milliseconds, independent of inference latency."""
         dt = now - self.last_seen if self.last_seen is not None else 0
         if dt > GAP_MS or self.missing and dt > DROPOUT_MS:
-            self.reset_motion()
-        pose = self.select_pose(pose)
+            self.reset_motion(
+                "Tracking was interrupted before the movement was complete."
+            )
+        detected = pose
+        pose = self.select_pose(detected)
         if not pose:
-            return self.lost(now)
+            sides = SIDES if self.mode == "torso" else self.sides
+            missing = next(
+                (
+                    f"{s} {joint}"
+                    for s in sides
+                    if s in detected
+                    for joint in self.required
+                    if joint not in detected[s]
+                ),
+                None,
+            )
+            return self.lost(now, missing)
 
         if self.missing:
             # A gap may bridge similar postures, never different endpoints.
@@ -308,7 +370,9 @@ class Tracker:
                     for key, point in arm.items()
                     if key in pose[side]
                 ):
-                    self.reset_motion()
+                    self.reset_motion(
+                        "Your position changed while the camera lost sight of you."
+                    )
                     break
 
         filtered = stabilize(pose, self.pose, dt)
@@ -319,6 +383,18 @@ class Tracker:
 
         self.pose, self.last_seen, self.missing = filtered, now, False
         angles = dict(zip(self.sides, map(round, values)))
+        # Evaluate crossings before excluding setup frames from the score.
+        # A smooth departure can also confirm the starting position.
+        if not issue:
+            self.advance(values, now)
+        if not self.started and (issue or max(values) > self.rest):
+            self.previous_peak = None
+            if issue:
+                self.hold_since = self.previous_distance = None
+                return self.result(issue, angles, True)
+            return self.result(
+                self.rule["steps"][0][1].replace("{side}", self.side), angles
+            )
         self.samples += 1
         # A one-frame landmark jump must not permanently inflate the session peak.
         current = round(min(values))
@@ -331,13 +407,20 @@ class Tracker:
             if self.error_since is None:
                 self.error_since = now
             if now - self.error_since >= ERROR_MS:
+                if (
+                    self.phase == "lower"
+                    or self.attempt_peak
+                    or (self.phase == "raise" and max(values) > self.rest)
+                ):
+                    self.missed = "The form check interrupted this rep. " + issue
+                self.attempt_peak = 0
+                self.return_low = None
                 self.phase = "start"
                 self.complete_until = 0
                 return self.result(issue, angles, True)
         else:
             self.error_since = None
             self.good += 1
-            self.advance(values, now)
 
         cue = self.rule["steps"][1][1].replace("{side}", self.side)
         if now < self.complete_until and max(values) <= self.rest:

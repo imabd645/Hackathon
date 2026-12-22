@@ -720,3 +720,127 @@ strong {
   align-self: end;
   margin-bottom: -4px;
 }
+
+.camera-check,
+.check-copy,
+.rep-help summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.camera-check {
+  justify-content: space-between;
+  padding: 15px 22px;
+  margin-bottom: 20px;
+}
+.check-copy h3 span {
+  color: var(--muted);
+  font-weight: 480;
+}
+.check-copy p {
+  margin-top: 4px;
+}
+.check-symbol {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  background: #f0f4f7;
+  border-radius: 12px;
+  color: #526376;
+}
+.check-symbol.ready {
+  background: var(--mint);
+  color: var(--dark);
+}
+.voice-control {
+  flex-shrink: 0;
+}
+.voice-control button {
+  min-height: 40px;
+  color: #43566a;
+}
+.voice-control button[aria-checked="true"] {
+  color: var(--dark);
+}
+.voice-control i {
+  width: 36px;
+  border-radius: 20px;
+  background: #8492a2;
+  padding: 3px;
+}
+.voice-control i::before {
+  content: "";
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: white;
+}
+.voice-control [aria-checked="true"] i {
+  background: var(--teal);
+}
+.voice-control [aria-checked="true"] i::before {
+  margin-left: auto;
+}
+.voice-control p {
+  font-size: 12px;
+  max-width: 208px;
+}
+.rep-help summary {
+  cursor: pointer;
+  list-style: none;
+  color: #465b70;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 7px;
+  min-height: 26px;
+}
+.rep-help summary::-webkit-details-marker {
+  display: none;
+}
+.rep-help summary svg:last-child {
+  margin-left: auto;
+}
+.rep-help [open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.rep-help p {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.rep-help .missed-rep {
+  margin: 0 0 10px;
+  border-left: 3px solid #df9b3d;
+  color: #805216;
+  padding-left: 10px;
+}
+.missed-rep b {
+  display: block;
+}
+@media (max-width: 740px) {
+  .camera-check {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 9px;
+    padding: 15px 17px;
+  }
+  .voice-control {
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+  }
+  .voice-control button {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .voice-control i {
+    margin-left: auto;
+  }
+  .voice-control p {
+    max-width: none;
+  }
+  .check-copy p {
+    font-size: 13px;
+  }
+}

@@ -16,6 +16,49 @@ export function useCamera(video, onFinish) {
   const [error, setError] = useState("")
   const [seconds, setSeconds] = useState(0)
   const current = useRef(null)
+  const [spoken, setSpoken] = useState(false)
+  const [speechError, setSpeechError] = useState("")
+  const speech = useRef({ enabled: false, utterance: null })
+  const canSpeak = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance)
+
+  function stopSpeech() {
+    if (speech.current.utterance) {
+      speech.current.utterance = null
+      window.speechSynthesis.cancel()
+    }
+  }
+
+  function say(text) {
+    if (!speech.current.enabled) return
+    stopSpeech()
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = "en-US"
+    speech.current.utterance = utterance
+    utterance.onend = () => {
+      if (speech.current.utterance === utterance) speech.current.utterance = null
+    }
+    utterance.onerror = () => {
+      if (speech.current.utterance !== utterance) return
+      speech.current.utterance = null
+      speech.current.enabled = false
+      setSpoken(false)
+      setSpeechError("Speech unavailable. Check your browser’s voice settings.")
+    }
+    try {
+      window.speechSynthesis.speak(utterance)
+    } catch {
+      utterance.onerror()
+    }
+  }
+
+  function toggleSpeech() {
+    if (!canSpeak) return
+    speech.current.enabled = !speech.current.enabled
+    setSpoken(speech.current.enabled)
+    setSpeechError("")
+    if (speech.current.enabled) say("Spoken counts on")
+    else stopSpeech()
+  }
   const display = useRef(null)
 
   function release() {
@@ -34,14 +77,15 @@ export function useCamera(video, onFinish) {
   function finish(reason = "") {
     const session = current.current
     release()
+    stopSpeech()
     setMode("preview")
     setError(
       reason ||
-        (session?.live && !session.last?.samples
-          ? "No movement data was captured. Check the camera position in the exercise guide."
+        (session?.live && !session.last?.started
+          ? "The camera check ended before the starting position was detected."
           : ""),
     )
-    if (session?.last?.samples) {
+    if (session?.last?.started) {
       const { reps, form, peak, samples } = session.last
       onFinish({
         ...session.config,
@@ -63,6 +107,7 @@ export function useCamera(video, onFinish) {
     return () => {
       document.removeEventListener("visibilitychange", hide)
       release()
+      stopSpeech()
     }
   }, [])
 
@@ -73,6 +118,7 @@ export function useCamera(video, onFinish) {
     s.stream.getVideoTracks()[0].enabled = !s.paused
     s.since = performance.now()
     if (s.paused) {
+      stopSpeech()
       s.generation++
       s.cancelFrame?.()
     } else {
@@ -89,6 +135,7 @@ export function useCamera(video, onFinish) {
     if (current.current) return
     const s = { config, elapsed: 0, number: 0, generation: 0 }
     current.current = s
+    stopSpeech()
     setMode("loading")
     setError("")
     setMetrics(blank)
@@ -194,7 +241,7 @@ export function useCamera(video, onFinish) {
           setMode("live")
           s.tick = setInterval(() => {
             const now = performance.now()
-            if (!s.paused && !s.stalled) s.elapsed += now - s.since
+            if (s.last?.started && !s.paused && !s.stalled) s.elapsed += now - s.since
             s.since = now
             if (!s.paused && now - s.lastPaint > 750) {
               if (!s.stalled) {
@@ -231,10 +278,13 @@ export function useCamera(video, onFinish) {
           output.height = canvas.height
         }
         output.getContext("2d", { alpha: false }).drawImage(canvas, 0, 0)
+        const counted = data.reps > (s.last?.reps ?? 0)
+        if (data.started && !s.last?.started) s.since = performance.now()
         s.last = { ...data, width: canvas.width, height: canvas.height }
         // Commit canvas, skeleton, angles and feedback before the same paint.
         flushSync(() => setMetrics(s.last))
         if (data.reps >= config.goal) finish()
+        if (counted) say(String(data.reps))
       }
     } catch (e) {
       fail(
@@ -245,5 +295,19 @@ export function useCamera(video, onFinish) {
     }
   }
 
-  return { mode, metrics, display, error, seconds, start, pause, finish, clearError: () => setError("") }
+  return {
+    spoken,
+    canSpeak,
+    speechError,
+    toggleSpeech,
+    mode,
+    metrics,
+    display,
+    error,
+    seconds,
+    start,
+    pause,
+    finish,
+    clearError: () => setError(""),
+  }
 }

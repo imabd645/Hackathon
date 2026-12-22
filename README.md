@@ -24,6 +24,14 @@ Open [Motive in Docker](http://localhost:8080). **Register the first administrat
 - Run `docker compose down` to stop the deployment. Run `docker compose up -d --build` to start or update it. Avoid `down -v` unless you intend to delete the stored data. Back up the volume before upgrades.
 - To change the host port, add `MOTIVE_PORT=8081` to a local `.env` beside `compose.yaml` and rerun Compose. The internal server port stays at 8000.
 
+### Render web service
+
+1. Create a Docker web service from the repository root. Leave the Docker command unset to use this image's startup command. The app reads [Render's assigned PORT](https://render.com/docs/web-services#port-binding) and falls back to 8000 locally. Use `/api/state` as the health check path.
+2. The app accepts the HTTPS origin in [RENDER_EXTERNAL_URL or RENDER_EXTERNAL_HOSTNAME](https://render.com/docs/environment-variables). For a custom domain, set `MOTIVE_PUBLIC_ORIGIN` to its full HTTPS origin. This overrides automatic detection. Use the same domain to load the page and start tracking.
+3. Before creating accounts, attach a [persistent disk](https://render.com/docs/disks) at `/data` with write access for UID 10001 if you need data to survive restarts. The Compose volume only applies to Compose deployments. Without a persistent disk, a replacement Render instance can start with an empty database and reopen first-admin registration. Limit access until the admin account is set up.
+
+If `HEAD /` or `GET /` returns 400 with an invalid host message, check the service environment. For an older image, explicitly set `MOTIVE_PUBLIC_ORIGIN=https://your-service.onrender.com` using your real hostname and redeploy. Keep the host checks enabled. The homepage and `/api/state` should both return HTTP 200.
+
 ### Optional HTTPS demo on another device
 
 The default binding accepts connections on the host machine only. For a shared demo, set `MOTIVE_PUBLIC_ORIGIN=https://demo.example.org` in `.env` using your actual HTTPS origin, then rerun Compose. Keep the loopback binding. Configure a TLS reverse proxy on the same host to forward the entire site to `http://127.0.0.1:8080`, preserve the original Host header including any non-default port, and support WebSocket upgrades for `/api/track/`. Serve Motive at the domain root. The setting does not provision a domain or TLS certificate.
@@ -59,7 +67,15 @@ For frontend development, leave that backend running, then run `npm.cmd run dev`
 4. The app stops at the goal. You can also end early after at least one tracked frame. Save session to open Progress. Show the patient trend, then switch to Therapist for peak angles, target ranges and tracked frame counts. Export CSV downloads the filtered records.
 5. If the camera is unavailable, close other camera apps and check site permissions. If the overlay disappears, step back, improve lighting and return to the starting position.
 
+### Camera check, audio and missed reps
+
+- **Camera setup** runs automatically after Start webcam. Follow the camera view shown for the selected movement. The tracker looks for the required joints and a valid starting position. The timer starts when the tracker confirms that position. Camera ready indicates that the required points are visible and tracking has started. The view label is guidance, not an automated test of camera orientation.
+- **Spoken rep counts** is off by default. Enable the switch to hear a confirmation and the number of each completed rep, including the last one. Motive uses the browser's available speech synthesis voices. It does not use a microphone.
+- **Why didn’t that rep count?** shows the current phase and the exercise's target and return angles. The last interrupted attempt stays visible until the next successful rep. The tracker can identify a short movement, a brief endpoint, an incomplete return, form issues, tracking gaps or a pause. Small adjustments near the start are ignored. An undetected movement cannot always be explained.
+
 ## Exercise library
+
+Select **Exercise preview** or click the picture before starting the webcam to watch a looping demonstration. The exercise library and public home page also have playable previews. Pause, drag the timeline, select a step or switch to half speed to review the motion. With reduced motion enabled, press Play to start. Previews use the selected side and exercise instructions without starting a camera session. If a custom range exceeds what the figure can illustrate, the player labels the standard movement example.
 
 Open **Exercises** to filter the nine movements by shoulders, arms, core or legs. The sliders button selects the side and goal. Upper-body exercises support either arm or both. Side bends track one direction. Leg exercises track one leg at a time. Side bends and leg exercises initially select the left side when switching from arm exercises.
 

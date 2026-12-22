@@ -24,6 +24,18 @@ class OriginTest(TestCase):
             with self.subTest(origin=invalid), self.assertRaises(ValueError):
                 origins.public_origin(invalid)
 
+    def test_render_defaults_and_override(self):
+        host = "my-demo.onrender.com"
+        url = "https://" + host
+        self.assertEqual(origins.configured_origin({}), "")
+        self.assertEqual(
+            origins.configured_origin({"RENDER_EXTERNAL_HOSTNAME": host}), url
+        )
+        env = {"RENDER_EXTERNAL_URL": url, "MOTIVE_PUBLIC_ORIGIN": ""}
+        self.assertEqual(origins.configured_origin(env), url)
+        env["MOTIVE_PUBLIC_ORIGIN"] = "https://demo.example.org"
+        self.assertEqual(origins.configured_origin(env), "https://demo.example.org")
+
     def test_proxy_host_and_port_must_match_for_http_and_websocket(self):
         def expected(host, scheme):
             return origins.expected_origin(

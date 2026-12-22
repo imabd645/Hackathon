@@ -4,6 +4,14 @@ import catalog from "./exercises.json"
 const arms = { both: "Both arms", left: "Left arm", right: "Right arm" }
 const legs = { left: "Left leg", right: "Right leg" }
 const directions = { left: "Left side", right: "Right side" }
+// Keep custom targets inside the illustrated joint's range of motion.
+function illustrationAngle(ex, id) {
+  const base = catalog[ex.movement || id]
+  if (["lateral", "overhead", "press"].includes(ex.movement || id)) return ex.angle
+  if (ex.low > base.high) return base.angle
+  return Math.min(base.high, ex.angle)
+}
+
 export const buildCatalog = (items) =>
   Object.fromEntries(
     Object.entries(items).map(([id, ex]) => [
@@ -11,6 +19,7 @@ export const buildCatalog = (items) =>
       {
         ...ex,
         movement: ex.movement || id,
+        illustrationAngle: illustrationAngle(ex, id),
         range: ex.low + "–" + ex.high + "°",
         sides: ex.mode === "arms" ? arms : ex.mode === "torso" ? directions : legs,
         view: ex.mode === "profile" ? "Side view" : "Front view",
@@ -56,27 +65,38 @@ function Head({ profile = false }) {
     </>
   )
 }
-function Leg({ points, color = "#243d55", lifted = false }) {
+// Angles are measured from vertical. Rotate rigid segments around their joints
+// so the illustrated limbs keep their length throughout a demonstration.
+function endpoint([x, y], length, degrees) {
+  const r = (degrees * Math.PI) / 180
+  return [x + length * Math.sin(r), y + length * Math.cos(r)]
+}
+
+function Leg({ points, color = "#243d55", rotation = 0, facing = 1 }) {
   const [x, y] = points[2]
   return (
     <>
       <polyline points={points.join(" ")} stroke={color} strokeWidth="13" />
       <path
-        d={lifted ? "M" + x + " " + y + "l3 -10" : "M" + x + " " + y + "h11"}
+        d={"M" + x + " " + y + "h" + 11 * facing}
+        transform={`rotate(${rotation} ${x} ${y})`}
         stroke="#132c40"
         strokeWidth="7"
       />
     </>
   )
 }
-function Profile({ id, active, side, overlay }) {
+
+function Profile({ id, progress, target, side, overlay }) {
   const chair = id === "extension"
-  const squat = !chair && active
-  const hip = chair ? [37, 85] : squat ? [39, 89] : [55, 78]
-  const knee = chair ? [74, 86] : squat ? [66, 116] : [55, 115]
-  const foot = chair ? (active ? [110, 92] : [74, 123]) : [55, 151]
-  const lean = squat ? 21 : 0
-  const shoulder = [hip[0] + (squat ? 14 : 0), hip[1] - (squat ? 37 : 40)]
+  const angle = progress * (chair ? target - 90 : target)
+  // In a squat the feet stay planted. In the seated movement the knee stays fixed.
+  const knee = chair ? [74, 85] : endpoint([55, 151], 36, 180 - angle * 0.36)
+  const hip = chair ? [37, 85] : endpoint(knee, 37, 180 + angle * 0.64)
+  const foot = chair ? endpoint(knee, 38, angle) : [55, 151]
+  const lean = chair ? 0 : angle * 0.4
+  const shoulder = endpoint(hip, 39, 180 - lean)
+  const backLeg = chair ? [hip, [79, 85], [79, 123]] : [hip, [knee[0] + 5, knee[1] - 2], [61, 149]]
   return (
     <svg
       className="figure"
@@ -95,11 +115,8 @@ function Profile({ id, active, side, overlay }) {
             <path d="M19 93H62" stroke="#415764" strokeWidth="7" />
           </g>
         )}
-        <Leg
-          points={[hip, [knee[0] + 5, knee[1]], [chair ? 79 : 61, foot[1] === 92 ? 123 : foot[1] - 2]]}
-          color="#486377"
-        />
-        <Leg points={[hip, knee, foot]} lifted={chair && active} />
+        <Leg points={backLeg} color="#486377" />
+        <Leg points={[hip, knee, foot]} rotation={chair ? -angle : 0} />
         <g transform={"translate(" + hip.join(" ") + ") rotate(" + lean + ") translate(-56 -79)"}>
           <Head profile />
           <path d="M46 79L44 45Q44 30 56 32Q69 32 68 45L66 80Z" fill="#149687" />
@@ -112,13 +129,20 @@ function Profile({ id, active, side, overlay }) {
   )
 }
 
-function armPosition(id, active) {
-  if (id === "press") return active ? [75, 18, 78, -5] : [90, 41, 90, 18]
-  if (id === "widecurl") return active ? [91, 41, 80, 21] : [89, 41, 108, 41]
-  if (!active) return [76, 61, 80, 83]
-  if (id === "curl") return [75, 61, 91, 45]
-  if (id === "overhead") return [80, 18, 89, -3]
-  return [89, 41, 108, 41]
+function armPosition(id, progress, target) {
+  let upper = 10
+  let forearm = upper
+  if (id === "press") {
+    upper = 90 + (target - 90) * progress
+    forearm = 180
+  } else if (id === "curl" || id === "widecurl") {
+    upper = id === "curl" ? 10 : 90
+    forearm = upper + target * progress
+  } else if (id === "lateral" || id === "overhead") {
+    upper = forearm = 10 + (target - 10) * progress
+  }
+  const elbow = endpoint([69, 41], 20, upper)
+  return [...elbow, ...endpoint(elbow, 20, forearm)]
 }
 
 export function Figure({
@@ -126,36 +150,31 @@ export function Figure({
   step = 1,
   side = exercises[id].mode === "arms" ? "both" : "left",
   overlay = false,
+  progress = step === 1 ? 1 : 0,
+  target = exercises[id].angle,
 }) {
   const { mode } = exercises[id]
-  const active = step === 1
-  if (mode === "profile") return <Profile {...{ id, active, side, overlay }} />
-  const top = (id === "overhead" || id === "press") && active
+  if (mode === "profile") return <Profile {...{ id, progress, target, side, overlay }} />
+  const top = id === "overhead" || id === "press" || (id === "lateral" && target > 125)
   const leg = mode === "legs"
   const bend = mode === "torso"
-  const tilt = bend && active ? (side === "left" ? -21 : 21) : 0
+  const tilt = bend ? (side === "left" ? -1 : 1) * target * progress : 0
   // Mirrored front view matches the camera. The participant's left is screen left.
   return (
     <svg
       className="figure"
-      viewBox={leg ? "-25 0 162 162" : bend ? "-10 -4 132 132" : top ? "0 -16 112 112" : "0 0 112 112"}
+      viewBox={
+        leg ? "-30 -4 172 172" : bend ? "-12 -4 136 136" : top ? "-4 -10 120 120" : "-4 0 120 120"
+      }
       fill="none"
       aria-hidden="true"
     >
       {leg ? (
         ["left", "right"].map((s) => {
-          const points =
-            active && side === s
-              ? [
-                  [46, 82],
-                  [26, 111],
-                  [6, 141],
-                ]
-              : [
-                  [46, 82],
-                  [45, 117],
-                  [44, 153],
-                ]
+          const rotation = s === side ? -progress * target : 0
+          const hip = [46, 82]
+          const knee = endpoint(hip, 35, rotation)
+          const points = [hip, knee, endpoint(knee, 36, rotation)]
           return (
             <g
               key={s}
@@ -163,7 +182,7 @@ export function Figure({
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <Leg points={points} />
+              <Leg points={points} rotation={-rotation} facing={-1} />
               {overlay && s === side && <Joints points={[[43, 41], ...points]} />}
             </g>
           )
@@ -179,7 +198,8 @@ export function Figure({
           const tracked = s === side || side === "both"
           const [ex, ey, wx, wy] = armPosition(
             mode === "arms" && tracked ? id : "rest",
-            active && mode === "arms" && tracked,
+            progress,
+            target,
           )
           return (
             <g
@@ -205,7 +225,7 @@ export function Figure({
               {step === 2 && tracked && mode === "arms" && id !== "widecurl" && (
                 <path d="M99 41q3 15-7 27m-2-8 1 9 8-3" stroke="#078574" strokeWidth="2.8" />
               )}
-              {overlay && !leg && (
+              {overlay && !leg && (tracked || bend) && (
                 <Joints
                   points={
                     bend

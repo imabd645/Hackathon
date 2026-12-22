@@ -16,6 +16,11 @@ with isolated_server() as url, sync_playwright() as pw:
         lambda route: route.fulfill(path=Path(__file__).with_name("rest.png")),
     )
     page.add_init_script("""
+      window.spoken = []
+      Object.defineProperty(window, "speechSynthesis", {value:{
+        speak: phrase => window.spoken.push(phrase.text),
+        cancel: () => {}
+      }})
       navigator.mediaDevices.getUserMedia = async () => {
         window.requestedCamera = true
         const canvas = document.createElement('canvas')
@@ -35,7 +40,7 @@ with isolated_server() as url, sync_playwright() as pw:
           ctx.fillStyle = n ? 'red' : 'blue'
           ctx.fillRect(0,0,30,30)
         }
-        draw(0)
+        draw(1)
         const timer = setInterval(() => {if (!window.stall) draw(current)}, 33)
         const stream = canvas.captureStream(30)
         stream.getTracks()[0].addEventListener("ended", () => clearInterval(timer))
@@ -72,6 +77,35 @@ with isolated_server() as url, sync_playwright() as pw:
     page.get_by_role("link", name="Explore exercises").click()
     page.locator("#movement").select_option("extension")
     expect(page.locator(".sample-diagram")).to_contain_text("Side view")
+    click("Preview Seated knee extension")
+    demo = page.locator(".motion-dialog")
+    expect(demo).to_contain_text("Side view · Left leg")
+    expect(demo.locator("[aria-current=step]")).to_contain_text(
+        "Extend your knee", timeout=4500
+    )
+    click("Pause preview")
+    click("Slow motion")
+    expect(demo.locator(".speed-motion")).to_have_attribute("aria-pressed", "true")
+    click("Restart preview")
+    expect(demo.locator("[aria-current=step]")).to_contain_text("Sit side-on")
+    page.keyboard.press("Escape")
+    expect(demo).to_have_count(0)
+    # The figures must change between the endpoints and return to the same pose.
+    for movement in page.locator("#movement option").evaluate_all(
+        "items => items.map(i => i.value)"
+    ):
+        page.locator("#movement").select_option(movement)
+        page.locator(".sample-diagram").click()
+        positions = []
+        for button in demo.locator(".motion-guide button").all():
+            button.click()
+            positions.append(demo.locator(".figure").inner_html())
+        assert (
+            len(positions) == 3
+            and positions[0] != positions[1]
+            and positions[0] == positions[2]
+        ), movement
+        click("Close preview")
     page.locator(".sample-guide button").first.click()
     expect(page.locator(".sample-guide button").first).to_have_attribute(
         "aria-pressed", "true"
@@ -101,6 +135,12 @@ with isolated_server() as url, sync_playwright() as pw:
     )
     click("Add exercise")
     click("Use exercise")
+    click("Exercise preview")
+    expect(demo).to_contain_text("Custom raises")
+    expect(demo).to_contain_text("Raise out to the sides for the custom exercise.")
+    expect(demo).to_contain_text("65–110°")
+    click("Close preview")
+    assert not page.evaluate("window.requestedCamera")
     expect(page.locator(".rep strong")).to_contain_text("0 / 3")
     expect(page.locator(".stats")).to_contain_text("65–110°")
     click("Patient profile")
@@ -113,8 +153,19 @@ with isolated_server() as url, sync_playwright() as pw:
     )
     page.get_by_label("Repetition goal").fill("3")
     click("Apply settings")
+    voice = page.get_by_role("switch", name="Spoken rep counts")
+    expect(voice).to_have_attribute("aria-checked", "false")
+    voice.click()
+    expect(voice).to_have_attribute("aria-checked", "true")
     click("Start webcam")
     cue = page.locator(".cue p")
+    expect(page.locator(".camera-check")).to_contain_text(
+        "Joints visible", timeout=70000
+    )
+    expect(page.locator(".timer")).to_contain_text("00:00")
+    expect(page.locator(".rep strong")).to_contain_text("0 / 3")
+    page.evaluate("draw(0)")
+    expect(page.locator(".camera-check")).to_contain_text("Camera ready", timeout=6000)
     expect(cue).to_contain_text("Raise out", timeout=70000)
     print("Rest detected", flush=True)
     check_sync(False)
@@ -129,6 +180,9 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(cue).to_contain_text("Raise out", timeout=6000)
     page.evaluate("draw(1)")
     expect(cue).to_contain_text("Target reached", timeout=6000)
+    page.locator(".rep-help summary").click()
+    expect(page.locator(".rep-help details")).to_contain_text("Return to the start")
+    page.locator(".rep-help summary").click()
     print("Raise detected", flush=True)
     check_sync(True)
     click("Pause")
@@ -137,6 +191,8 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(cue).to_contain_text("Raise out", timeout=6000)
     expect(page.locator(".rep strong")).to_contain_text("0 / 3")
     check_sync(False)
+    expect(page.locator(".missed-rep")).to_contain_text("Tracking paused")
+    assert page.evaluate("window.spoken") == ["Spoken counts on"]
     for rep in range(1, 4):
         page.evaluate("draw(1)")
         expect(cue).to_contain_text("Target reached", timeout=6000)
@@ -146,9 +202,11 @@ with isolated_server() as url, sync_playwright() as pw:
                 f"{rep} / 3", timeout=6000
             )
             expect(page.locator(".live-reps")).to_contain_text(f"{rep} / 3 reps")
+            expect(page.locator(".missed-rep")).to_have_count(0)
             print(f"Live counters show {rep} / 3", flush=True)
     expect(page.locator("dialog")).to_contain_text("Goal reached", timeout=6000)
     expect(page.locator("dialog")).to_contain_text("3 / 3")
+    assert page.evaluate("window.spoken") == ["Spoken counts on", "1", "2", "3"]
     click("Save session")
     expect(page.locator("tbody")).to_contain_text("3 / 3")
     page.reload()
@@ -169,13 +227,22 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(page.locator("article")).to_have_count(9)
     click("Legs")
     expect(page.locator("article")).to_have_count(3)
+    click("Preview Seated knee extension")
+    expect(demo).to_be_visible()
+    click("Close preview")
     page.locator("article").filter(has_text="Seated knee extension").get_by_role(
-        "button"
+        "button", name="Select exercise"
     ).click()
     expect(page.locator(".stats")).to_contain_text("Knee angle")
     click("Session settings")
     page.locator("[name=side]").select_option("right")
     click("Apply settings")
+    page.emulate_media(reduced_motion="reduce")
+    click("Exercise preview")
+    expect(demo).to_contain_text("Side view · Right leg")
+    click("Play preview")
+    click("Pause preview")
+    click("Close preview")
     expect(page.locator(".guide")).to_contain_text("Right leg")
     expect(page.locator(".guide")).to_contain_text("right side facing the camera")
     click("Exercises")

@@ -20,7 +20,11 @@ import {
   X,
   BookOpen,
   ScanLine,
+  Volume2,
+  VolumeX,
+  CircleCheck,
 } from "lucide-react"
+import { PreviewButton } from "./ExercisePreview"
 import { sideLabel, groups, instructions, clock, Figure } from "./exercises"
 
 const sample = {
@@ -109,6 +113,102 @@ export function ExamplePhoto({ overlay = true }) {
       <img className="photo" src="/raise.png" alt="Lateral arm raise with pose tracking" />
       {overlay && <Skeleton data={{ ...sample, angles: { left: 90, right: 90 } }} preview />}
     </>
+  )
+}
+
+function CameraCheck({ camera, exercise, side }) {
+  const { mode, metrics, spoken, canSpeak, toggleSpeech, speechError } = camera
+  const preview = mode === "preview"
+  const visible = mode === "live" && Boolean(Object.keys(metrics.angles).length)
+  const ready = visible && metrics.started && metrics.phase !== "start"
+  const position = exercise.mode === "profile" ? side + " side to camera" : "face the camera"
+  const framing =
+    exercise.mode === "arms"
+      ? "Keep your shoulders, elbows and hands in view."
+      : exercise.mode === "torso"
+        ? "Show both shoulders and hips."
+        : "Keep your shoulders through your ankles in view."
+  const status = preview
+    ? "Camera setup"
+    : mode === "loading"
+      ? "Connecting camera"
+      : mode === "paused"
+        ? "Camera paused"
+        : ready
+          ? "Camera ready"
+          : visible
+            ? "Joints visible"
+            : "Checking camera"
+  let message = framing
+  if (mode === "live" && !ready) {
+    message = visible ? "Match the starting position in the guide." : metrics.feedback
+  } else if (ready) {
+    message =
+      "Required joints visible. " +
+      (metrics.phase === "lower" ? "Return to the start to count this rep." : "Ready for your next rep.")
+  }
+  return (
+    <section className="card camera-check" aria-label="Camera setup check">
+      <div className="check-copy">
+        <span className={ready ? "check-symbol ready" : "check-symbol"}>
+          {ready ? <CircleCheck size={21} /> : <ScanLine size={21} />}
+        </span>
+        <div>
+          <h3>
+            {status} <span>· {position}</span>
+          </h3>
+          <p>{message}</p>
+        </div>
+      </div>
+      <div className="voice-control">
+        <button
+          type="button"
+          role="switch"
+          aria-label="Spoken rep counts"
+          aria-checked={spoken}
+          disabled={!canSpeak}
+          onClick={toggleSpeech}
+        >
+          {spoken ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          Spoken rep counts <i />
+        </button>
+        {(!canSpeak || speechError) && (
+          <p role="status">{speechError || "Speech unavailable in this browser."}</p>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function RepHelp({ data, exercise, preview, paused }) {
+  const rest = exercise.movement === "press" ? "65–" + exercise.rest + "°" : exercise.rest + "° or less"
+  let guidance = "Begin in the starting position, reach the target and return to the start."
+  if (paused) guidance = "Pausing resets an unfinished movement. Resume in the starting position."
+  else if (!preview) {
+    if (data.warning) guidance = data.feedback
+    else if (data.phase === "lower")
+      guidance = "Target reached. Return to the start for the rep to count."
+    else if (data.phase === "raise") guidance = "The tracker is waiting for the target position."
+    else guidance = "The tracker needs a clear starting position before it can count."
+  }
+  return (
+    <div className="rep-help">
+      {!preview && data.missed && (
+        <p className="missed-rep" role="status">
+          <b>Last missed rep</b> {data.missed}
+        </p>
+      )}
+      <details>
+        <summary>
+          <CircleHelp size={16} /> Why didn’t that rep count? <ChevronDown size={16} />
+        </summary>
+        <p>{guidance}</p>
+        <p>
+          {exercise.metric} · Start at {rest}, reach {exercise.range}, then return to {rest}. Keep the
+          selected joints in view throughout.
+        </p>
+      </details>
+    </div>
   )
 }
 
@@ -212,6 +312,7 @@ export function Session({ exercises, camera, video, config, choose, open, overla
           </button>
         </div>
       )}
+      <CameraCheck camera={camera} exercise={exercise} side={side} />
       <div className="workspace">
         <div className={"stage " + (expanded ? "expanded " : "") + (preview ? "demo" : "")}>
           {preview && showPhoto && (
@@ -219,7 +320,7 @@ export function Session({ exercises, camera, video, config, choose, open, overla
           )}
           {preview && !showPhoto && (
             <div className="alt">
-              <Figure id={movement} side={side} overlay={overlay} />
+              <Figure id={movement} target={exercise.illustrationAngle} side={side} overlay={overlay} />
             </div>
           )}
           <video ref={video} muted playsInline autoPlay aria-hidden="true" />
@@ -243,19 +344,33 @@ export function Session({ exercises, camera, video, config, choose, open, overla
               Connecting camera and pose tracker…
             </div>
           )}
+          {preview && (
+            <PreviewButton
+              className="watch-stage"
+              exercise={exercise}
+              side={side}
+              label="Exercise preview"
+            >
+              <span className="glass badge">
+                <Play size={15} fill="currentColor" /> Exercise preview
+              </span>
+            </PreviewButton>
+          )}
           <div className="top-hud">
-            <span className="glass badge">
-              <i className={data.warning || paused ? "amber" : ""} />
-              {preview
-                ? "Exercise preview"
-                : loading
+            {!preview && (
+              <span className="glass badge">
+                <i className={data.warning || paused ? "amber" : ""} />
+                {loading
                   ? "Connecting"
                   : paused
                     ? "Paused"
-                    : angle === null
-                      ? "Finding pose"
-                      : "Live"}
-            </span>
+                    : !data.started
+                      ? "Camera check"
+                      : angle === null
+                        ? "Finding pose"
+                        : "Live"}
+              </span>
+            )}
             <span className="glass timer">
               {!preview && !loading && (
                 <span className="live-reps" aria-live="polite">
@@ -290,7 +405,12 @@ export function Session({ exercises, camera, video, config, choose, open, overla
               {expanded ? <Minimize size={20} /> : <Maximize size={20} />}
             </button>
           </div>
-          {expanded && !preview && <div className="wide-cue glass">{data.feedback}</div>}
+          {expanded && !preview && (
+            <div className="wide-cue glass">
+              {data.missed && data.phase !== "lower" ? data.missed + " " : ""}
+              {data.feedback}
+            </div>
+          )}
         </div>
         <aside className="card metrics">
           <div className="metrics-head">
@@ -335,7 +455,13 @@ export function Session({ exercises, camera, video, config, choose, open, overla
           <section aria-live="polite" className={"cue " + (data.warning ? "warn" : "")}>
             <div>
               <Sparkles size={18} />
-              {paused ? "Session paused" : preview ? "Starting position" : "AI feedback"}
+              {paused
+                ? "Session paused"
+                : preview
+                  ? "Starting position"
+                  : !data.started
+                    ? "Camera setup check"
+                    : "AI feedback"}
             </div>
             <p>
               {paused
@@ -345,6 +471,7 @@ export function Session({ exercises, camera, video, config, choose, open, overla
                   : data.feedback}
             </p>
           </section>
+          <RepHelp data={data} exercise={exercise} preview={preview} paused={paused} />
           {preview ? (
             <button className="primary start" onClick={() => start(config)}>
               <Video size={21} />
@@ -389,7 +516,7 @@ export function Session({ exercises, camera, video, config, choose, open, overla
             {instructions(exercise, side).map(([heading, desc], i) => (
               <div className="step" key={heading}>
                 <div className="picture">
-                  <Figure id={movement} step={i} side={side} />
+                  <Figure id={movement} target={exercise.illustrationAngle} step={i} side={side} />
                 </div>
                 <div>
                   <h3>
@@ -428,10 +555,11 @@ export function Library({ choose, exercises }) {
       <div className="library">
         {matches.map(([id, ex]) => (
           <article className="card" key={id} data-group={ex.group}>
-            <div className="art">
+            <PreviewButton className="art" exercise={ex}>
               <small>{ex.goal ? "Custom · " + ex.group : ex.group}</small>
-              <Figure id={ex.movement} />
-            </div>
+              <Figure id={ex.movement} target={ex.illustrationAngle} />
+              <Play className="art-play" size={32} fill="currentColor" />
+            </PreviewButton>
             <h2>{ex.name}</h2>
             <p>{ex.steps[1][1].replaceAll("{side} ", "")}</p>
             <span>

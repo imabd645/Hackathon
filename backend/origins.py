@@ -28,7 +28,15 @@ def public_origin(value):
     )
 
 
-PUBLIC_ORIGIN = public_origin(os.getenv("MOTIVE_PUBLIC_ORIGIN", ""))
+def configured_origin(env):
+    # Render supplies the externally visible address even behind its HTTP proxy.
+    value = env.get("MOTIVE_PUBLIC_ORIGIN") or env.get("RENDER_EXTERNAL_URL")
+    if not value and env.get("RENDER_EXTERNAL_HOSTNAME"):
+        value = "https://" + env["RENDER_EXTERNAL_HOSTNAME"]
+    return public_origin(value)
+
+
+PUBLIC_ORIGIN = configured_origin(os.environ)
 ALLOWED_HOSTS = [*LOCAL_HOSTS]
 if PUBLIC_ORIGIN:
     ALLOWED_HOSTS.append(urlsplit(PUBLIC_ORIGIN).hostname)

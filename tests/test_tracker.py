@@ -39,6 +39,40 @@ class MovementTest(unittest.TestCase):
                 result = self.sample(p)
         return result
 
+    def test_setup_excludes_pre_positioning(self):
+        for p in [{}, pose(90), pose(135), pose(90, 45)]:
+            result = self.hold(p)
+            self.assertFalse(result["started"])
+            self.assertIsNone(result["missed"])
+            self.assertEqual(result["samples"], 0)
+            self.assertIsNone(result["form"])
+        self.assertTrue(self.hold(pose())["started"])
+        self.assertEqual(self.tracker.peak, 0)
+
+    def test_missed_rep_explanations_and_recovery(self):
+        self.hold(pose())
+        self.assertIsNone(self.hold(pose(32), pose())["missed"])
+        partial = self.hold(pose(58), pose())
+        self.assertIn("78°", partial["missed"])
+        self.assertEqual(partial["reps"], 0)
+        self.assertIsNone(self.hold(pose(85), pose())["missed"])
+        short = self.hold(pose(90), pose(50), pose(90))
+        self.assertIn("return", short["missed"])
+        self.assertEqual(short["reps"], 1)
+        result = self.hold(pose())
+        self.assertIsNone(result["missed"])
+        self.assertEqual(result["reps"], 2)
+
+    def test_missed_form_visibility_and_speed(self):
+        self.hold(pose())
+        self.sample(pose(90))
+        self.assertIn("briefly", self.hold(pose())["missed"])
+        self.assertIn("elbows", self.hold(pose(90), pose(90, 60))["missed"])
+        self.hold(pose(), pose(90))
+        self.assertIsNone(self.sample({})["angles"].get("left"))
+        self.assertIn("interrupted", self.sample({}, 550)["missed"])
+        self.assertEqual(self.tracker.reps, 0)
+
     def test_cycles_and_holds(self):
         self.hold(pose(90), pose(), pose(60), pose(), pose(90), pose(90))
         self.assertEqual(self.tracker.reps, 0)
@@ -140,7 +174,10 @@ class MovementTest(unittest.TestCase):
         self.hold(pose())
         cropped = pose(0, 115)
         del cropped["left"]["wrist"]
-        self.assertFalse(self.hold(cropped)["angles"])
+        result = self.hold(cropped)
+        self.assertFalse(result["angles"])
+        self.assertIn("Reacquiring", result["feedback"])
+        self.assertIn("left wrist", self.sample(cropped)["feedback"])
         self.assertEqual(self.hold(pose())["reps"], 0)
 
     def test_gap_recovery_only_at_same_pose(self):
