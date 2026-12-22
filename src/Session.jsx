@@ -20,6 +20,7 @@ import {
   X,
   BookOpen,
   ScanLine,
+  Scan,
   Volume2,
   VolumeX,
   CircleCheck,
@@ -39,7 +40,10 @@ const sample = {
 function Skeleton({ data, preview }) {
   const { width, height, pose, angles } = data
   if (!pose || !Object.keys(angles).length) return null
-  const map = ([x, y]) => [((preview ? x : width - x) * 1000) / width, (y * 1000) / width]
+  const map = ([x, y]) => [
+    ((preview || data.mirrored === false ? x : width - x) * 1000) / width,
+    (y * 1000) / width,
+  ]
   const h = (height * 1000) / width
   return (
     <svg
@@ -174,9 +178,30 @@ function CameraCheck({ camera, exercise, side }) {
             {status} <span>· {position}</span>
           </h3>
           <p>{message}</p>
+          {camera.wide && (preview || mode === "live") && (
+            <p className="frame-hint">
+              {preview
+                ? "Leave space above your head and below your feet. Move the camera back if needed."
+                : metrics.framing === "fit"
+                  ? "Head and feet in view."
+                  : metrics.framing === "edge"
+                    ? "For a full-body view, center yourself and move the camera farther back."
+                    : "Keep your head and feet inside the frame for a full-body view."}
+            </p>
+          )}
         </div>
       </div>
       <div className="voice-control">
+        <button
+          type="button"
+          role="switch"
+          aria-label="Full-body view"
+          aria-checked={camera.wide}
+          disabled={!preview}
+          onClick={() => camera.setWide(!camera.wide)}
+        >
+          <Scan size={18} /> Full-body view <i />
+        </button>
         <button
           type="button"
           role="switch"
@@ -331,7 +356,18 @@ export function Session({ exercises, camera, video, config, choose, open, overla
       )}
       <CameraCheck camera={camera} exercise={exercise} side={side} />
       <div className="workspace">
-        <div className={"stage " + (expanded ? "expanded " : "") + (preview ? "demo" : "")}>
+        <div
+          className={
+            "stage " +
+            (expanded ? "expanded " : "") +
+            (preview ? "demo" : camera.wide ? "full-body" : "")
+          }
+          style={
+            !preview && camera.wide && metrics.width
+              ? { "--frame-height": (100 * metrics.height) / metrics.width + "%" }
+              : undefined
+          }
+        >
           {preview && showPhoto && (
             <img className="photo" src="/raise.png" alt="Example of a lateral arm raise" />
           )}
@@ -343,6 +379,7 @@ export function Session({ exercises, camera, video, config, choose, open, overla
           <video ref={video} muted playsInline autoPlay aria-hidden="true" />
           <canvas
             ref={camera.display}
+            className={metrics.mirrored === false ? "rear-camera" : ""}
             hidden={preview || !metrics.frame}
             data-frame={metrics.frame}
             aria-label="Analyzed webcam view"

@@ -11,6 +11,8 @@ const blank = {
 }
 
 export function useCamera(video, onFinish) {
+  const [wide, setWide] = useState(true)
+  const [rear, setRear] = useState(false)
   const [mode, setMode] = useState("preview")
   const [metrics, setMetrics] = useState(blank)
   const [error, setError] = useState("")
@@ -153,22 +155,35 @@ export function useCamera(video, onFinish) {
     try {
       if (!navigator.mediaDevices?.getUserMedia)
         return fail("Camera access requires localhost or HTTPS in a supported browser.")
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "user",
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          frameRate: { ideal: 30 },
-        },
-        audio: false,
-      })
+      // Prefer a taller native camera format. Keep every constraint optional
+      // so fixed-format webcams and portrait streams still work.
+      const constraints = {
+        facingMode: { ideal: rear ? "environment" : "user" },
+        width: { ideal: wide ? 1920 : 1280 },
+        height: { ideal: wide ? 1440 : 720 },
+        frameRate: { ideal: 30 },
+        ...(wide && { resizeMode: { ideal: "none" }, aspectRatio: { ideal: 4 / 3 } }),
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false })
       if (!active()) {
         stream.getTracks().forEach((t) => t.stop())
         return
       }
       s.stream = stream
-      stream.getVideoTracks()[0].onended = () =>
-        fail("The camera was disconnected. Reconnect it to start again.")
+      const track = stream.getVideoTracks()[0]
+      track.onended = () => fail("The camera was disconnected. Reconnect it to start again.")
+      if (wide) {
+        try {
+          const zoom = track.getCapabilities?.().zoom
+          if (Number.isFinite(zoom?.min) && zoom.min < zoom.max) {
+            await track.applyConstraints({ ...constraints, advanced: [{ zoom: zoom.min }] })
+          }
+        } catch {
+          // Some browsers expose zoom but deny control. Keep the original stream.
+        }
+        if (!active()) return
+      }
+      const mirrored = track.getSettings?.().facingMode !== "environment"
       const player = video.current
       player.srcObject = stream
       await player.play()
@@ -284,7 +299,7 @@ export function useCamera(video, onFinish) {
         output.getContext("2d", { alpha: false }).drawImage(canvas, 0, 0)
         const counted = data.reps > (s.last?.reps ?? 0)
         if (data.started && !s.last?.started) s.since = performance.now()
-        s.last = { ...data, width: canvas.width, height: canvas.height }
+        s.last = { ...data, mirrored, width: canvas.width, height: canvas.height }
         // Commit canvas, skeleton, angles and feedback before the same paint.
         flushSync(() => setMetrics(s.last))
         if (data.reps >= config.goal) finish()
@@ -300,6 +315,10 @@ export function useCamera(video, onFinish) {
   }
 
   return {
+    wide,
+    setWide,
+    rear,
+    setRear,
     spoken,
     canSpeak,
     speechError,

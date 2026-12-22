@@ -10,6 +10,22 @@ MODELS = Path(__file__).resolve().parents[1] / "models"
 JOINTS = {"shoulder": 11, "elbow": 13, "wrist": 15, "hip": 23, "knee": 25, "ankle": 27}
 
 
+def framing_hint(points, profile):
+    """A framing cue only. Exercise-specific visibility still controls counting."""
+
+    def inside(i):
+        p = points[i]
+        return (
+            min(p.presence, p.visibility) >= 0.5
+            and 0.03 <= p.x <= 0.97
+            and 0.07 <= p.y <= 0.97
+        )
+
+    # Side profiles can hide the far foot. Check ankle and heel on the same leg.
+    feet = [inside(i) and inside(i + 2) for i in (27, 28)]
+    return "fit" if inside(0) and (any(feet) if profile else all(feet)) else "edge"
+
+
 class CameraPose:
     def __init__(self, model="full", profile=False):
         import mediapipe as mp
@@ -62,10 +78,12 @@ class CameraPose:
         image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
         result = self.detector.detect_for_video(image, timestamp_ms)
         if not result.pose_landmarks:
+            self.framing = None
             self.confidence = {}
             self.previous_legs = {}
             self.misses += 1
             return {}
+        self.framing = framing_hint(result.pose_landmarks[0], self.profile)
         pose = self.landmarks(
             result.pose_landmarks[0], image.width, image.height, offset, timestamp_ms
         )

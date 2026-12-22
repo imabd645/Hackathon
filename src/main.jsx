@@ -28,6 +28,7 @@ import { Admin } from "./Admin"
 import { Landing } from "./Landing"
 import "./accounts.css"
 import "./landing.css"
+import { Assistant } from "./Assistant"
 
 const tabs = [
   ["Live session", Video],
@@ -375,6 +376,7 @@ function App({ state, setState, refresh }) {
             ))}
           </nav>
           <div className="account">
+            <Assistant key={user.id} user={user} choose={choose} locked={locked} />
             <button className="icon help" aria-label="Help" onClick={() => open("help")}>
               <CircleHelp size={21} />
             </button>
@@ -429,6 +431,7 @@ function App({ state, setState, refresh }) {
                   side: f.get("side"),
                   model: f.get("model"),
                 })
+              if (!locked) camera.setRear(f.get("camera") === "rear")
               setOverlay(f.has("overlay"))
               close()
             }}
@@ -455,6 +458,13 @@ function App({ state, setState, refresh }) {
                 tracking to that side.
               </p>
             )}
+            <label>
+              Preferred camera
+              <select name="camera" defaultValue={camera.rear ? "rear" : "front"} disabled={locked}>
+                <option value="front">Front camera or webcam</option>
+                <option value="rear">Rear camera if available</option>
+              </select>
+            </label>
             <label>
               Detection model
               <select name="model" defaultValue={config.model} disabled={locked}>

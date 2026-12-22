@@ -315,6 +315,9 @@ input:not([type="checkbox"]) {
   display: block;
   padding-top: 62.5%;
 }
+.stage.full-body:not(.expanded)::before {
+  padding-top: clamp(62.5%, var(--frame-height, 75%), max(62.5%, 72dvh));
+}
 .stage::after,
 .mask {
   content: "";
@@ -342,7 +345,7 @@ input:not([type="checkbox"]) {
   transform: translate(-50%, -50%);
   object-fit: contain;
 }
-.stage canvas {
+.stage canvas:not(.rear-camera) {
   transform: translate(-50%, -50%) scaleX(-1);
 }
 .stage.demo:not(.expanded) .photo {
@@ -754,10 +757,17 @@ strong {
   background: var(--mint);
   color: var(--dark);
 }
+.camera-check .frame-hint {
+  font-size: 12px;
+  color: var(--dark);
+  margin-top: 3px;
+}
 .voice-control {
   flex-shrink: 0;
+  display: grid;
 }
 .voice-control button {
+  justify-content: flex-start;
   min-height: 40px;
   color: #43566a;
 }
@@ -765,6 +775,7 @@ strong {
   color: var(--dark);
 }
 .voice-control i {
+  margin-left: auto;
   width: 36px;
   border-radius: 20px;
   background: #8492a2;
@@ -832,10 +843,6 @@ strong {
   }
   .voice-control button {
     width: 100%;
-    justify-content: flex-start;
-  }
-  .voice-control i {
-    margin-left: auto;
   }
   .voice-control p {
     max-width: none;

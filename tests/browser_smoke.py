@@ -21,8 +21,8 @@ with isolated_server() as url, sync_playwright() as pw:
         speak: phrase => window.spoken.push(phrase.text),
         cancel: () => {}
       }})
-      navigator.mediaDevices.getUserMedia = async () => {
-        window.requestedCamera = true
+      navigator.mediaDevices.getUserMedia = async options => {
+        window.requestedCamera = options
         const canvas = document.createElement('canvas')
         canvas.width = 900
         canvas.height = location.search.includes('cropped') ? 408 : 600
@@ -43,6 +43,13 @@ with isolated_server() as url, sync_playwright() as pw:
         draw(1)
         const timer = setInterval(() => {if (!window.stall) draw(current)}, 33)
         const stream = canvas.captureStream(30)
+        const track = stream.getVideoTracks()[0]
+        track.getCapabilities = () => ({ zoom: {min: 0.5, max: 3} })
+        track.applyConstraints = async settings => {
+          window.zoomAttempt = settings.advanced[0].zoom
+          // A denied zoom adjustment must not prevent camera startup.
+          throw new Error('zoom unavailable')
+        }
         stream.getTracks()[0].addEventListener("ended", () => clearInterval(timer))
         return stream
       }
@@ -153,6 +160,11 @@ with isolated_server() as url, sync_playwright() as pw:
     )
     page.get_by_label("Repetition goal").fill("3")
     click("Apply settings")
+    wide = page.get_by_role("switch", name="Full-body view")
+    expect(wide).to_have_attribute("aria-checked", "true")
+    wide.click()
+    expect(wide).to_have_attribute("aria-checked", "false")
+    wide.click()
     voice = page.get_by_role("switch", name="Spoken rep counts")
     expect(voice).to_have_attribute("aria-checked", "false")
     voice.click()
@@ -162,6 +174,11 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(page.locator(".camera-check")).to_contain_text(
         "Joints visible", timeout=70000
     )
+    assert page.evaluate("requestedCamera.video.resizeMode.ideal") == "none"
+    assert page.evaluate("requestedCamera.video.aspectRatio.ideal") == 4 / 3
+    assert page.evaluate("zoomAttempt") == 0.5
+    expect(wide).to_be_disabled()
+    expect(page.locator(".frame-hint")).to_contain_text("move the camera")
     expect(page.locator(".timer")).to_contain_text("00:00")
     expect(page.locator(".rep strong")).to_contain_text("0 / 3")
     page.evaluate("draw(0)")

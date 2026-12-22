@@ -8,6 +8,26 @@ From PowerShell in `E:\Hackathon`, run `npm.cmd start` if the server is stopped.
 
 The public home page shows a sample pose overlay, a walkthrough, all ten illustrated exercise guides and FAQs. The preview does not request webcam access. Select **Get started** to register or **Log in** to return to your account. When signed in, select the Motive logo outside an active session to revisit the page.
 
+## Ask Motive and Gemini
+
+Sign in and open **Ask Motive** in the top bar (the speech bubbles on smaller screens). Confirm you are 18 or older. Age range and gender are optional and stay in the tab. Try “Show me a seated movement”, “I want to practice reaching overhead”, “Another option” or “Why aren't my reps counting?” Select **Preview** to watch a demonstration. **Use exercise** opens the exercise without activating the camera.
+
+Without a key the guide searches the built-in library on the Motive server. For optional AI matching, create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` on the backend. The default model is `gemini-3.1-flash-lite`. Set `GEMINI_MODEL` to use another compatible Gemini model with structured output. Keep keys out of frontend variables, source control and screenshots.
+
+- In PowerShell, stop the running server, then run the commands below. The prompt hides the key. Restart the server whenever you change the key.
+- For Docker Compose, put `GEMINI_API_KEY=your-key` in the ignored project-root `.env` file and run `docker compose up -d --build`.
+- On Render, add `GEMINI_API_KEY` to the web service’s **Environment** settings and redeploy with the updated code.
+
+```powershell
+$env:GEMINI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Gemini API key' -AsSecureString)).Password
+npm.cmd run build
+npm.cmd start
+```
+
+When configured, select **Use Gemini** at the start of a chat. Motive processes messages on its own server and sends only predefined movement topics and matching public library entries to Google for selection and description. Account data, raw messages, profile answers, camera frames and workout history stay out of the Gemini request. A failed provider request switches that answer to library search. Requests to Gemini are capped at 10 per account and 90 total per minute per server process. The app keeps no chat transcript in its database. Closing the chat clears the visible conversation.
+
+This adult demo is for general exercise discovery. It cannot assess symptoms or choose treatment. Keyword checks can miss details. Avoid entering personal or medical information. Review the [Gemini API terms](https://ai.google.dev/gemini-api/terms) before enabling it, including the age, availability, data-use and clinical-use restrictions.
+
 ## Deploy with Docker Compose
 
 Use Docker with Linux containers and the Compose plugin. Run these commands in the directory containing `compose.yaml`. Both tracked model files in `models/` must be present.
@@ -68,6 +88,8 @@ For frontend development, leave that backend running, then run `npm.cmd run dev`
 5. If the camera is unavailable, close other camera apps and check site permissions. If the overlay disappears, step back, improve lighting and return to the starting position.
 
 ### Camera check, audio and missed reps
+
+**Full-body view** is on by default. It requests a taller native camera format and the minimum zoom the browser exposes. The full frame is scaled proportionally for tracking and display. Hardware and browser support determine the actual field of view. If cropped, move the camera farther away, center yourself, or try **Session settings → Preferred camera → Rear camera** on a phone. Disable full-body view before starting to restore standard capture. The head and foot check is a framing hint only. The required joints for each movement still determine when counting starts.
 
 - **Camera setup** runs automatically after Start webcam. Follow the camera view shown for the selected movement. The tracker looks for the required joints and a valid starting position. The timer starts when the tracker confirms that position. Camera ready indicates that the required points are visible and tracking has started. Side-view exercises flag an obvious front view when both shoulders and hips are visible. This check cannot confirm the exact camera angle.
 - **Spoken rep counts** is off by default. Enable the switch to hear a confirmation and the number of each completed rep, including the last one. Motive uses the browser's available speech synthesis voices. It does not use a microphone.
@@ -135,6 +157,7 @@ npm.cmd run build
 python -m playwright install chromium
 python tests/browser_smoke.py
 python tests/profile_smoke.py
+python tests/chat_smoke.py
 ```
 
 The side-view smoke test uses the illustrated exercise previews as simulated camera input, checks three reps for each movement and saves both sessions in the disposable database. The general browser test substitutes a canvas stream containing two generated reference poses for the physical camera. It uses the real model, WebSocket and UI. It checks first-account setup, admin exercise creation, member login, archiving and restoring, matching frames and angles, recovery after a frozen camera, both live counters across three reps, pause and resume, storage across a reload, therapist view, CSV export, deletion and denied camera permission in an isolated browser context. Set `$env:MOTIVE_MODEL='lite'` before running the browser test to check Lite.

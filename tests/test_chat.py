@@ -1,0 +1,134 @@
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+import httpx
+from fastapi.testclient import TestClient
+
+from backend import accounts, chat
+from backend.app import app
+from test_accounts import OWNER
+
+
+class ChatTest(TestCase):
+    def setUp(self):
+        folder = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.object(accounts, "DB", Path(folder) / "temp.sqlite3"))
+        self.enterContext(
+            patch.dict(
+                os.environ, GEMINI_API_KEY="fake-secret", GEMINI_MODEL="gemini-test"
+            )
+        )
+        self.enterContext(patch.object(chat, "requests", chat.deque()))
+        self.post = self.enterContext(patch("httpx.AsyncClient.post"))
+        self.client = self.enterContext(
+            TestClient(app, base_url="http://127.0.0.1", headers={"x-motive": "1"})
+        )
+        self.assertEqual(self.client.get("/api/chat").status_code, 401)
+        self.assertEqual(self.ask("arms").status_code, 401)
+        self.assertEqual(self.client.post("/api/signup", json=OWNER).status_code, 200)
+
+    def ask(self, text, **options):
+        return self.client.post(
+            "/api/chat",
+            json={"message": text, "adult": True, "gemini": True, **options},
+        )
+
+    def provider(self, ids):
+        part = {
+            "text": json.dumps(
+                {"message": "These previews show overhead reaching.", "exercises": ids}
+            )
+        }
+        self.post.return_value = httpx.Response(
+            200,
+            request=httpx.Request("POST", "https://example.org"),
+            json={"candidates": [{"content": {"parts": [part]}}]},
+        )
+
+    def test_validation(self):
+        self.assertEqual(self.ask("arms", adult=False).status_code, 403)
+        for message in ("  ", "x" * 601):
+            self.assertEqual(self.ask(message).status_code, 422)
+        self.assertEqual(self.ask("arms", previous=["unknown"]).status_code, 422)
+        self.assertEqual(self.ask("arms", gender="female").status_code, 422)
+        self.post.assert_not_called()
+
+    def test_local_guide(self):
+        for query in (
+            "knee pain",
+            "I cannot lift my arm",
+            "my shoulder hurts",
+            "after hip surgery",
+            "chest pressure",
+            "trouble breathing",
+            "check my camera",
+            "reps not counting",
+            "hello",
+        ):
+            result = self.ask(query).json()
+            self.assertEqual(result["source"], "guide", query)
+            self.assertFalse(result["exercises"], query)
+        self.assertIn("emergency", self.ask("sudden chest pain").json()["message"])
+        self.assertIn("clinician", self.ask("knee injury").json()["message"])
+        self.assertEqual(
+            self.ask("right side leg raise", gemini=False).json()["exercises"],
+            ["legraise-right"],
+        )
+        os.environ["GEMINI_API_KEY"] = ""
+        self.assertEqual(self.client.get("/api/chat").json(), {"configured": False})
+        self.assertEqual(self.ask("seated exercise").json()["exercises"], ["extension"])
+        steps = self.ask("How do I do that?", previous=["legraise-left"]).json()
+        self.assertIn("straight left leg", steps["message"])
+        self.assertNotIn("{side}", steps["message"])
+        self.assertEqual(
+            self.ask("right instead", previous=["legraise-left"]).json()["exercises"],
+            ["legraise-right"],
+        )
+        self.assertEqual(
+            self.ask("Show me a mini squat").json()["exercises"], ["squat"]
+        )
+        self.assertEqual(
+            self.ask("another one", previous=["lateral", "overhead"]).json()[
+                "exercises"
+            ][0],
+            "press",
+        )
+        self.post.assert_not_called()
+
+    def test_gemini_request_is_restricted(self):
+        self.provider(["overhead"])
+        result = self.ask("I am Anna, age 52, and want to reach a high shelf")
+        self.assertEqual(result.json()["source"], "gemini")
+        self.assertEqual(result.json()["exercises"], ["overhead"])
+        url = self.post.call_args.args[0]
+        self.assertTrue(url.endswith("gemini-test:generateContent"))
+        self.assertNotIn("fake-secret", url + result.text)
+        payload = self.post.call_args.kwargs
+        self.assertEqual(payload["headers"]["x-goog-api-key"], "fake-secret")
+        data = json.dumps(payload["json"])
+        for value in (
+            "Anna",
+            "52",
+            "high shelf",
+            OWNER["name"],
+            OWNER["email"],
+            "fake-secret",
+        ):
+            self.assertNotIn(value, data)
+        self.assertIn("overhead reach", data)
+
+    def test_failure_and_quota(self):
+        for ids in (["legraise"], ["other"], ["squat"], ["overhead", "overhead"]):
+            self.provider(ids)
+            self.assertEqual(self.ask("reach up").json()["source"], "fallback")
+        self.post.side_effect = httpx.TimeoutException("fake-secret")
+        for _ in range(6):
+            result = self.ask("reach up")
+            self.assertNotIn("fake-secret", result.text)
+            self.assertEqual(result.json()["source"], "fallback")
+        self.assertEqual(self.ask("reach up").status_code, 429)
+        self.assertEqual(self.post.call_count, 10)

@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from .origins import ALLOWED_HOSTS, expected_origin
 from .pose import CameraPose
 from .tracker import Tracker, supports_side
-from . import accounts
+from . import accounts, chat
 
 
 @asynccontextmanager
@@ -27,6 +27,7 @@ async def lifespan(app):
 app = FastAPI(title="Motive", lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 app.include_router(accounts.router)
+app.include_router(chat.router)
 
 
 @app.middleware("http")
@@ -89,7 +90,7 @@ class Stream:
         self.number, self.timestamp, self.generation = number, timestamp, generation
         pose = camera.read(memoryview(packet)[HEADER.size :], timestamp)
         data = self.pending.update(pose, timestamp, getattr(camera, "confidence", None))
-        return dict(frame=number, **data)
+        return dict(frame=number, framing=getattr(camera, "framing", None), **data)
 
 
 @app.websocket("/api/track/{exercise}/{side}")

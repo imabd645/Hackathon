@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 from unittest import TestCase
 
-from backend.pose import CameraPose
+from backend.pose import CameraPose, framing_hint
 
 
 class ProfileLandmarkTest(TestCase):
@@ -30,6 +30,20 @@ class ProfileLandmarkTest(TestCase):
         self.assertNotIn("ankle", self.read(600))
         self.points[27].y = 1.05
         self.assertNotIn("ankle", self.read(680))
+
+    def test_framing_checks_head_and_feet_and_allows_side_view(self):
+        for index in (0, 27, 29):
+            self.points[index].visibility = self.points[index].presence = 0.9
+        self.assertEqual(framing_hint(self.points, True), "fit")
+        self.assertEqual(framing_hint(self.points, False), "edge")
+        for index in (28, 30):
+            self.points[index].visibility = self.points[index].presence = 0.9
+        self.assertEqual(framing_hint(self.points, False), "fit")
+        self.points[0].y = 0.01
+        self.assertEqual(framing_hint(self.points, True), "edge")
+        self.points[0].y = 0.13
+        self.points[29].y = 1.02
+        self.assertEqual(framing_hint(self.points, False), "edge")
 
     def test_rejects_low_presence_or_jump(self):
         self.read(0)

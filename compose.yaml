@@ -4,6 +4,8 @@ services:
     ports:
       - "127.0.0.1:${MOTIVE_PORT:-8080}:8000"
     environment:
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-3.1-flash-lite}"
       MOTIVE_PUBLIC_ORIGIN: "${MOTIVE_PUBLIC_ORIGIN:-}"
     volumes:
       - motive-data:/data
