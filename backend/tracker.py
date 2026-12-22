@@ -9,7 +9,6 @@ CATALOG = json.loads(
         encoding="utf-8"
     )
 )
-TARGETS = {key: (item["low"], item["high"]) for key, item in CATALOG.items()}
 
 SIDES = ("left", "right")
 HOLD_MS = 100
@@ -128,9 +127,9 @@ def stabilize(pose, previous, dt):
 
 
 class Tracker:
-    def __init__(self, exercise, side):
+    def __init__(self, exercise, side, rule=None):
         self.exercise = exercise
-        self.rule = CATALOG[exercise]
+        self.rule = rule or CATALOG[exercise]
         self.mode = self.rule["mode"]
         if side == "both" and self.mode != "arms":
             raise ValueError("Choose a single side for this movement")
@@ -138,7 +137,7 @@ class Tracker:
         self.rest = self.rule["rest"]
         self.required = required_joints(exercise)
         self.sides = SIDES if side == "both" else (side,)
-        self.low, self.high = TARGETS[exercise]
+        self.low, self.high = self.rule["low"], self.rule["high"]
         self.reps = self.samples = self.good = self.peak = 0
         self.reset_motion()
 

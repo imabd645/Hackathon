@@ -4,19 +4,22 @@ import catalog from "./exercises.json"
 const arms = { both: "Both arms", left: "Left arm", right: "Right arm" }
 const legs = { left: "Left leg", right: "Right leg" }
 const directions = { left: "Left side", right: "Right side" }
-export const exercises = Object.fromEntries(
-  Object.entries(catalog).map(([id, ex]) => [
-    id,
-    {
-      ...ex,
-      range: ex.low + "–" + ex.high + "°",
-      sides: ex.mode === "arms" ? arms : ex.mode === "torso" ? directions : legs,
-      view: ex.mode === "profile" ? "Side view" : "Front view",
-    },
-  ]),
-)
+export const buildCatalog = (items) =>
+  Object.fromEntries(
+    Object.entries(items).map(([id, ex]) => [
+      id,
+      {
+        ...ex,
+        movement: ex.movement || id,
+        range: ex.low + "–" + ex.high + "°",
+        sides: ex.mode === "arms" ? arms : ex.mode === "torso" ? directions : legs,
+        view: ex.mode === "profile" ? "Side view" : "Front view",
+      },
+    ]),
+  )
+export const exercises = buildCatalog(catalog)
 export const groups = ["All", ...new Set(Object.values(exercises).map((ex) => ex.group))]
-export function sideLabel(session) {
+export function sideLabel(session, exercises) {
   return exercises[session.idExercise].sides[session.side]
 }
 export function instructions(ex, side) {

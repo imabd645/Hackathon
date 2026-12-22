@@ -15,34 +15,24 @@ import {
   Repeat2,
   Target,
   Trash2,
+  ShieldCheck,
+  LogOut,
 } from "lucide-react"
 import { Session, Library } from "./Session"
 import { useCamera } from "./useCamera"
-import { clock, sideLabel, exercises } from "./exercises"
+import { clock, sideLabel, buildCatalog, exercises as standard } from "./exercises"
 import "./style.css"
 import "./pages.css"
+import { Accounts, api } from "./Accounts"
+import { Admin } from "./Admin"
+import "./accounts.css"
 
 const tabs = [
   ["Live session", Video],
   ["Exercises", BookOpen],
   ["Progress", ChartNoAxesCombined],
 ]
-const historyKey = "motive.sessions.v1"
-function read(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-    return true
-  } catch {
-    return false
-  }
-}
+const adminTab = ["Admin", ShieldCheck]
 function Modal({ title, close, children }) {
   const ref = useRef()
   useEffect(() => {
@@ -81,14 +71,14 @@ const date = (id) =>
     hour: "2-digit",
     minute: "2-digit",
   })
-function exportCSV(rows) {
+function exportCSV(rows, exercises) {
   const content = [
     "Date UTC,Exercise,Tracked side,Duration seconds,Reps,Goal,Form score percent,Peak degrees,Tracked frames",
     ...rows.map((r) =>
       [
         new Date(r.id).toISOString(),
-        exercises[r.idExercise].name,
-        sideLabel(r),
+        '"' + exercises[r.idExercise].name.replaceAll('"', '""') + '"',
+        sideLabel(r, exercises),
         r.seconds,
         r.reps,
         r.goal,
@@ -104,7 +94,7 @@ function exportCSV(rows) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
-function Progress({ history, goLive, remove }) {
+function Progress({ exercises, history, goLive, remove }) {
   const [therapist, setTherapist] = useState(false)
   const [filter, setFilter] = useState("all")
   const [deleting, setDeleting] = useState(null)
@@ -151,7 +141,11 @@ function Progress({ history, goLive, remove }) {
                 </option>
               ))}
             </select>
-            <button className="outline" disabled={!rows.length} onClick={() => exportCSV(rows)}>
+            <button
+              className="outline"
+              disabled={!rows.length}
+              onClick={() => exportCSV(rows, exercises)}
+            >
               <Download size={17} />
               Export CSV
             </button>
@@ -216,7 +210,7 @@ function Progress({ history, goLive, remove }) {
                         <tr key={r.id}>
                           <td>{date(r.id)}</td>
                           <td>{exercises[r.idExercise].name}</td>
-                          <td>{sideLabel(r)}</td>
+                          <td>{sideLabel(r, exercises)}</td>
                           <td>
                             {r.reps} / {r.goal}
                           </td>
@@ -257,7 +251,7 @@ function Progress({ history, goLive, remove }) {
       )}
       {deleting && (
         <Modal title="Delete session?" close={() => setDeleting(null)}>
-          <p>This will permanently remove the session from this browser.</p>
+          <p>This will permanently remove the session from your account.</p>
           <div className="actions">
             <button className="outline" onClick={() => setDeleting(null)}>
               Cancel
@@ -278,36 +272,62 @@ function Progress({ history, goLive, remove }) {
   )
 }
 
-function App() {
+function App({ state, setState, refresh }) {
+  const { user, history, custom } = state
+  const all = { ...buildCatalog(custom), ...standard }
+  const [message, setMessage] = useState("")
+  const [saving, setSaving] = useState(false)
+  const exercises = Object.fromEntries(Object.entries(all).filter(([, rule]) => !rule.archived))
+  async function mutate(path, method, body, success) {
+    setMessage("")
+    setSaving(true)
+    try {
+      const result = await api(path, method, body, user)
+      await success(result)
+    } catch (e) {
+      setMessage(e.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const [page, setPage] = useState(0)
   const [dialog, open] = useState("")
   const [overlay, setOverlay] = useState(true)
   const [config, setConfig] = useState({ idExercise: "lateral", goal: 10, side: "both", model: "full" })
-  const [history, setHistory] = useState(() => read(historyKey, []))
-  const [name, setName] = useState(() => read("motive.name", "Alex Morgan"))
   const [summary, setSummary] = useState()
-  const [storageError, setStorageError] = useState(false)
   const video = useRef()
   const camera = useCamera(video, (result) => {
     setSummary(result)
     open("summary")
   })
   const locked = camera.mode !== "preview"
-  const exercise = exercises[config.idExercise]
+  const exercise = all[config.idExercise]
+  useEffect(() => {
+    if (!locked && exercise.archived && !dialog)
+      setConfig((c) => ({ ...c, idExercise: "lateral", goal: 10, side: "both" }))
+  }, [exercise.archived, locked, dialog])
+  if (exercise.archived) exercises[config.idExercise] = exercise
   const choose = (idExercise) => {
     const next = exercises[idExercise]
     const side =
       (exercise.mode === "arms") !== (next.mode === "arms") ? Object.keys(next.sides)[0] : config.side
-    setConfig({ ...config, idExercise, side })
+    setConfig({ ...config, idExercise, side, goal: next.goal || (exercise.goal ? 10 : config.goal) })
     camera.clearError()
     setPage(0)
     window.scrollTo(0, 0)
   }
-  const persist = (rows) => {
-    setStorageError(!write(historyKey, rows))
-    setHistory(rows)
+  const close = () => {
+    open("")
+    setMessage("")
   }
-  const close = () => open("")
+  const links = user.admin ? [...tabs, adminTab] : tabs
+  const initials = user.name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p.charAt(0))
+    .join("")
+    .toUpperCase()
   return (
     <>
       <header>
@@ -323,8 +343,8 @@ function App() {
             <img src="/motive.svg" alt="" />
             Motive
           </a>
-          <nav>
-            {tabs.map(([label, Icon], i) => (
+          <nav className={user.admin ? "admin-nav" : ""}>
+            {links.map(([label, Icon], i) => (
               <button
                 key={label}
                 aria-current={page === i ? "page" : undefined}
@@ -341,28 +361,40 @@ function App() {
               <CircleHelp size={21} />
             </button>
             <button className="profile" onClick={() => open("profile")} aria-label="Patient profile">
-              <span className="avatar" />
-              <span className="name">{name}</span>
+              <span className="avatar">{initials}</span>
+              <span className="name">{user.name}</span>
               <ChevronDown size={16} />
             </button>
           </div>
         </div>
       </header>
       <main className="wrap">
-        {storageError && (
-          <p role="alert" className="error">
-            Browser storage is unavailable. Changes will only last until the page reloads.
+        {message && !dialog && (
+          <p className="error" role="alert">
+            {message}
           </p>
         )}
         {page === 0 ? (
-          <Session {...{ camera, video, config, choose, open, overlay, setOverlay }} />
+          <Session {...{ exercises, camera, video, config, choose, open, overlay, setOverlay }} />
         ) : page === 1 ? (
-          <Library choose={choose} />
+          <Library choose={choose} exercises={exercises} />
+        ) : page === 3 && user.admin ? (
+          <Admin
+            user={user}
+            custom={custom}
+            update={(items) => setState((s) => ({ ...s, custom: items }))}
+            choose={choose}
+          />
         ) : (
           <Progress
+            exercises={all}
             history={history}
             goLive={() => setPage(0)}
-            remove={(id) => persist(history.filter((row) => row.id !== id))}
+            remove={(id) =>
+              mutate("workouts/" + id, "DELETE", undefined, () =>
+                setState((s) => ({ ...s, history: s.history.filter((row) => row.id !== id) })),
+              )
+            }
           />
         )}
       </main>
@@ -425,28 +457,52 @@ function App() {
         </Modal>
       )}
       {dialog === "profile" && (
-        <Modal title="Patient profile" close={close}>
+        <Modal title="My account" close={close}>
+          <div className="user-details">
+            <b>{user.admin ? "Administrator" : "Member"}</b>
+            <p>{user.email}</p>
+          </div>
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              const value = e.target.elements.patient.value.trim()
-              if (value) {
-                setName(value)
-                setStorageError(!write("motive.name", value))
-                close()
-              }
+              mutate(
+                "profile",
+                "PATCH",
+                { name: e.currentTarget.elements.patient.value.trim() },
+                (next) => {
+                  setState((s) => ({ ...s, user: next }))
+                  close()
+                },
+              )
             }}
           >
             <label>
               Display name
-              <input name="patient" defaultValue={name} required maxLength="32" pattern={".*\\S.*"} />
+              <input name="patient" defaultValue={user.name} required maxLength={40} />
             </label>
-            <p>
-              This browser holds one patient’s session history. Changing your display name keeps the same
-              history.
-            </p>
-            <button className="primary">Save profile</button>
+            <button disabled={saving} className="primary">
+              Save profile
+            </button>
           </form>
+          {message && (
+            <p role="alert" className="form-error">
+              {message}
+            </p>
+          )}
+          {locked && <p>End the current session before logging out.</p>}
+          <button
+            className="logout outline"
+            disabled={locked || saving}
+            onClick={() =>
+              mutate("logout", "POST", undefined, async () => {
+                setState({ user: null, first: false })
+                await refresh(true)
+              })
+            }
+          >
+            <LogOut size={17} />
+            Log out
+          </button>
         </Modal>
       )}
       {dialog === "help" && (
@@ -464,8 +520,8 @@ function App() {
           </p>
           <h3>Your privacy</h3>
           <p>
-            The local Python server processes frames in memory. Saved measurements stay in this browser.
-            Use Progress to review, export or delete them.
+            The local Python server processes frames in memory. Saved measurements belong to your account
+            on this computer. Use Progress to review, export or delete them.
           </p>
           <button className="primary" onClick={close}>
             Got it
@@ -475,13 +531,12 @@ function App() {
       {dialog === "metrics" && (
         <Modal title="Session metrics" close={close}>
           <p>
-            Demo preview shows a sample session. Your own measurements start at zero when you start the
-            webcam.
+            The preview shows the exercise target. Your measurements start when you turn on the webcam.
           </p>
           <h3>Repetitions</h3>
           <p>
             One complete movement from rest to the target and back. Active tracking is set to{" "}
-            {sideLabel(config).toLowerCase()}.
+            {sideLabel(config, exercises).toLowerCase()}.
           </p>
           <h3>
             {exercise.metric} · {exercise.range}
@@ -503,7 +558,7 @@ function App() {
           close={() => open("discard")}
         >
           <p>
-            {exercises[summary.idExercise].name} · {sideLabel(summary)}
+            {all[summary.idExercise].name} · {sideLabel(summary, all)}
           </p>
           <div className="summary">
             {[
@@ -519,20 +574,31 @@ function App() {
             ))}
           </div>
           <div className="actions">
-            <button className="outline" onClick={() => open("discard")}>
+            <button className="outline" disabled={saving} onClick={() => open("discard")}>
               Discard
             </button>
             <button
               className="primary"
-              onClick={() => {
-                persist([summary, ...history])
-                setPage(2)
-                close()
-              }}
+              disabled={saving}
+              onClick={() =>
+                mutate("workouts", "POST", summary, (row) => {
+                  setState((s) => ({
+                    ...s,
+                    history: [row, ...s.history.filter((r) => r.id !== row.id)],
+                  }))
+                  setPage(2)
+                  close()
+                })
+              }
             >
               Save session
             </button>
           </div>
+          {message && (
+            <p role="alert" className="form-error">
+              {message}
+            </p>
+          )}
         </Modal>
       )}
       {dialog === "discard" && (
@@ -551,4 +617,8 @@ function App() {
     </>
   )
 }
-createRoot(document.getElementById("root")).render(<App />)
+createRoot(document.getElementById("root")).render(
+  <Accounts>
+    {(state, setState, refresh) => <App key={state.user.id} {...{ state, setState, refresh }} />}
+  </Accounts>,
+)

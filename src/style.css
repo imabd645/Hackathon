@@ -1,4 +1,4 @@
-@font-face {
+﻿@font-face {
   font-family: Inter;
   src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
   font-weight: 100 900;
@@ -192,7 +192,6 @@ nav [aria-current]::after {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: url("/raise.png") center 12% / 485% auto;
 }
 .name {
   max-width: 135px;

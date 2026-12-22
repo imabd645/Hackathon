@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react"
+﻿import React, { useState, useEffect, useRef } from "react"
 import {
   Activity,
   ChevronDown,
@@ -21,7 +21,7 @@ import {
   BookOpen,
   ScanLine,
 } from "lucide-react"
-import { exercises, sideLabel, groups, instructions, clock, Figure } from "./exercises"
+import { sideLabel, groups, instructions, clock, Figure } from "./exercises"
 
 const sample = {
   width: 1536,
@@ -103,7 +103,16 @@ function Skeleton({ data, preview }) {
   )
 }
 
-export function Session({ camera, video, config, choose, open, overlay, setOverlay }) {
+export function ExamplePhoto() {
+  return (
+    <>
+      <img className="photo" src="/raise.png" alt="Lateral arm raise with pose tracking" />
+      <Skeleton data={{ ...sample, angles: { left: 90, right: 90 } }} preview />
+    </>
+  )
+}
+
+export function Session({ exercises, camera, video, config, choose, open, overlay, setOverlay }) {
   const { mode, metrics, start, finish, pause, seconds, error, clearError } = camera
   const { idExercise: id, side, goal } = config
   const [expanded, setExpanded] = useState(false)
@@ -114,14 +123,16 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
     paused = mode === "paused",
     loading = mode === "loading"
   const exercise = exercises[id]
+  const movement = exercise.movement
+  const showPhoto = movement === "lateral" && !exercise.goal
   const data = preview
     ? {
         ...sample,
         angles:
           side === "both" ? { left: exercise.angle, right: exercise.angle } : { [side]: exercise.angle },
-        reps: Math.floor(goal * 0.6),
-        form: 96,
-        feedback: exercise.cue,
+        reps: 0,
+        form: null,
+        feedback: instructions(exercise, side)[0][1],
       }
     : metrics
   const values = Object.values(data.angles)
@@ -159,7 +170,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
               onClick={() => setMenu(!menu)}
             >
               <span className="mini-figure">
-                <Figure id={id} />
+                <Figure id={movement} />
               </span>
               {exercise.name}
               <ChevronDown size={17} />
@@ -174,7 +185,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
                       setMenu(false)
                     }}
                   >
-                    <Figure id={key} />
+                    <Figure id={ex.movement} />
                     {ex.name}
                     {id === key && <Check size={17} />}
                   </button>
@@ -203,12 +214,12 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
       )}
       <div className="workspace">
         <div className={"stage " + (expanded ? "expanded " : "") + (preview ? "demo" : "")}>
-          {preview && id === "lateral" && (
+          {preview && showPhoto && (
             <img className="photo" src="/raise.png" alt="Example of a lateral arm raise" />
           )}
-          {preview && id !== "lateral" && (
+          {preview && !showPhoto && (
             <div className="alt">
-              <Figure id={id} side={side} overlay={overlay} />
+              <Figure id={movement} side={side} overlay={overlay} />
             </div>
           )}
           <video ref={video} muted playsInline autoPlay aria-hidden="true" />
@@ -218,9 +229,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
             data-frame={metrics.frame}
             aria-label="Analyzed webcam view"
           />
-          {overlay && !paused && (!preview || id === "lateral") && (
-            <Skeleton data={data} preview={preview} />
-          )}
+          {overlay && !paused && (!preview || showPhoto) && <Skeleton data={data} preview={preview} />}
           {paused && (
             <div className="mask">
               <button className="primary" onClick={pause}>
@@ -238,7 +247,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
             <span className="glass badge">
               <i className={data.warning || paused ? "amber" : ""} />
               {preview
-                ? "Demo preview"
+                ? "Exercise preview"
                 : loading
                   ? "Connecting"
                   : paused
@@ -254,7 +263,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
                 </span>
               )}
               <Timer size={18} />
-              {clock(preview ? 84 : seconds)}
+              {clock(preview ? 0 : seconds)}
             </span>
           </div>
           <div className="bottom-hud">
@@ -307,13 +316,13 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
               ))}
             </div>
           </div>
-          <div className="stats">
+          <div className={preview ? "stats preset" : "stats"}>
             <div>
               <span className="label">
                 <DraftingCompass />
                 {exercise.metric}
               </span>
-              <strong>{angle === null ? "—" : angle + "°"}</strong>
+              <strong>{preview ? exercise.range : angle === null ? "—" : angle + "°"}</strong>
             </div>
             <div>
               <span className="label">
@@ -326,7 +335,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
           <section aria-live="polite" className={"cue " + (data.warning ? "warn" : "")}>
             <div>
               <Sparkles size={18} />
-              {paused ? "Session paused" : "AI feedback"}
+              {paused ? "Session paused" : preview ? "Starting position" : "AI feedback"}
             </div>
             <p>
               {paused
@@ -372,7 +381,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
         <button className="guide-title" onClick={() => setGuide(!guide)} aria-expanded={guide}>
           <BookOpen size={21} />
           <h2>Exercise guide</h2>
-          <span>{sideLabel(config)}</span>
+          <span>{sideLabel(config, exercises)}</span>
           <ChevronDown className={guide ? "up" : ""} size={19} />
         </button>
         {guide && (
@@ -380,7 +389,7 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
             {instructions(exercise, side).map(([heading, desc], i) => (
               <div className="step" key={heading}>
                 <div className="picture">
-                  <Figure id={id} step={i} side={side} />
+                  <Figure id={movement} step={i} side={side} />
                 </div>
                 <div>
                   <h3>
@@ -397,32 +406,37 @@ export function Session({ camera, video, config, choose, open, overlay, setOverl
   )
 }
 
-export function Library({ choose }) {
+export function Library({ choose, exercises }) {
   const [group, setGroup] = useState("All")
-  const matches = Object.entries(exercises).filter(([, ex]) => group === "All" || ex.group === group)
+  const matches = Object.entries(exercises).filter(
+    ([, ex]) => group === "All" || ex.group === group || (group === "Custom" && ex.goal),
+  )
   return (
     <>
       <div className="title-row library-head">
         <h1>Exercises</h1>
         <div className="categories" role="group" aria-label="Filter by body area">
-          {groups.map((item) => (
-            <button key={item} aria-pressed={item === group} onClick={() => setGroup(item)}>
-              {item}
-            </button>
-          ))}
+          {(Object.values(exercises).some((ex) => ex.goal) ? [...groups, "Custom"] : groups).map(
+            (item) => (
+              <button key={item} aria-pressed={item === group} onClick={() => setGroup(item)}>
+                {item}
+              </button>
+            ),
+          )}
         </div>
       </div>
       <div className="library">
         {matches.map(([id, ex]) => (
           <article className="card" key={id} data-group={ex.group}>
             <div className="art">
-              <small>{ex.group}</small>
-              <Figure id={id} />
+              <small>{ex.goal ? "Custom · " + ex.group : ex.group}</small>
+              <Figure id={ex.movement} />
             </div>
             <h2>{ex.name}</h2>
             <p>{ex.steps[1][1].replaceAll("{side} ", "")}</p>
             <span>
               {ex.view} · {ex.metric} {ex.range}
+              {ex.goal ? " · " + ex.goal + " reps" : ""}
             </span>
             <button className="primary" onClick={() => choose(id)}>
               <ScanLine size={19} />

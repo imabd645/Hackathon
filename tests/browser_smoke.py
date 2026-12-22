@@ -1,10 +1,12 @@
-"""Run with the built app served on port 8000. No physical camera access."""
+"""Build the app before running. Uses an isolated database. No physical camera access."""
 
 from pathlib import Path
 import os
 from playwright.sync_api import sync_playwright, expect
 
-with sync_playwright() as pw:
+from local_server import isolated_server
+
+with isolated_server() as url, sync_playwright() as pw:
     browser = pw.chromium.launch()
     page = browser.new_page(viewport={"width": 1280, "height": 800})
     errors = []
@@ -40,7 +42,8 @@ with sync_playwright() as pw:
       }
     """)
     page.goto(
-        os.getenv("MOTIVE_URL", "http://127.0.0.1:8000/"), wait_until="networkidle"
+        url + ("?cropped" if os.getenv("MOTIVE_CROPPED") else ""),
+        wait_until="networkidle",
     )
 
     def click(label):
@@ -60,6 +63,24 @@ with sync_playwright() as pw:
             # fall outside this camera view when the arms are at rest.
             expect(page.locator(".skeleton circle")).to_have_count(8)
 
+    page.get_by_label("Display name").fill("New account")
+    page.get_by_label("Email address").fill("owner@example.org")
+    page.locator("[name=password]").fill("test-only-credentials")
+    click("Create account")
+    click("Admin")
+    click("New exercise")
+    click("Lateral arm raise")
+    page.get_by_label("Exercise name").fill("Custom raises")
+    page.get_by_label("Min angle").fill("65")
+    page.get_by_label("Max angle").fill("110")
+    page.get_by_label("Rep goal").fill("3")
+    page.locator("textarea").nth(1).fill(
+        "Raise out to the sides for the custom exercise."
+    )
+    click("Add exercise")
+    click("Use exercise")
+    expect(page.locator(".rep strong")).to_contain_text("0 / 3")
+    expect(page.locator(".stats")).to_contain_text("65–110°")
     click("Patient profile")
     page.get_by_label("Display name").fill("Test participant")
     click("Save profile")
@@ -114,7 +135,11 @@ with sync_playwright() as pw:
     expect(page.locator("th").get_by_text("Peak angle")).to_be_visible()
     with page.expect_download() as download:
         click("Export CSV")
-    assert "Lateral arm raise" in download.value.path().read_text()
+    assert "Custom raises" in download.value.path().read_text()
+    click("Admin")
+    click("Archive")
+    click("Progress")
+    expect(page.locator("tbody")).to_contain_text("Custom raises")
     page.locator("tbody button").click()
     click("Delete session")
     expect(page.locator("main")).to_contain_text("No sessions")
@@ -142,6 +167,27 @@ with sync_playwright() as pw:
     )
     click("Start webcam")
     expect(page.get_by_role("alert")).to_contain_text("permission was denied")
+    click("Patient profile")
+    click("Log out")
+    click("Sign up")
+    page.get_by_label("Display name").fill("Member")
+    page.get_by_label("Email address").fill("member@example.org")
+    page.locator("[name=password]").fill("test-only-credentials")
+    click("Create account")
+    click("Progress")
+    expect(page.locator("nav")).not_to_contain_text("Admin")
+    expect(page.locator("main")).to_contain_text("No sessions")
+    click("Patient profile")
+    click("Log out")
+    page.get_by_label("Email address").fill("owner@example.org")
+    page.locator("[name=password]").fill("test-only-credentials")
+    click("Log in")
+    click("Admin")
+    click("Archived")
+    click("Restore")
+    click("Exercises")
+    click("Custom")
+    expect(page.locator("article")).to_have_count(1)
     assert not errors, errors
     browser.close()
     print(

@@ -4,7 +4,7 @@ A local webcam exercise demo. React captures frames and shows a mirrored view wi
 
 ## Run on this machine
 
-From PowerShell in `E:\Hackathon`, run `npm.cmd start` if the server is stopped. Open [Motive](http://127.0.0.1:8000). The production frontend has already been built. Use this same address to see previous results stored in this browser.
+From PowerShell in `E:\Hackathon`, run `npm.cmd start` if the server is stopped. Open [Motive](http://127.0.0.1:8000). Sign up with your own display name, email and password. The first account on a new installation becomes the administrator. Create that account before giving anyone else access to the machine. All later accounts are members. There are no preset credentials.
 
 ## Set up a fresh checkout
 
@@ -20,9 +20,16 @@ npm.cmd run build
 
 For frontend development, leave that backend running, then run `npm.cmd run dev` in another terminal. Vite proxies the tracking WebSocket to port 8000. Rebuild with `npm.cmd run build` after frontend changes to update the version served on port 8000. Restart Python after changing backend code.
 
+## Accounts and custom exercises
+
+- Use the profile button to update your name or log out. The app accepts local email/password accounts without email delivery, verification or password recovery.
+- As administrator, open **Admin → New exercise**. Select one of the nine illustrated movements. Choose a unique name, minimum and maximum target angles, a repetition goal and three instruction lines. The movement determines which joints are tracked, the starting threshold, the camera view and form checks. Adjust the instructions to match your chosen angles.
+- Select **Add exercise** to publish it to this installation. Use **Exercises → Custom** to find it. The selected movement remains the basis of the tracking algorithm and illustration. The app does not train a new pose model.
+- Copy an exercise to create a variation. Archive one to hide it from the live picker and library while retaining saved results. Restore it from **Admin → Archived**. If another browser already has the library open, return to the tab or refresh it to load updates.
+
 ## Live demo
 
-1. Open Live session and choose Lateral arm raise. The opening photo, time, rep counter, angles and form score are static examples. They never enter session history.
+1. Open Live session and choose Lateral arm raise. The illustration shows the target posture. Repetitions and elapsed time start at zero.
 2. Use the sliders button to choose both arms or a single arm and set the goal to 3 for a short demo. Full is the default detection model. Try Lite on slower computers. Choose Start webcam and grant permission. The first model load may take a few seconds.
 3. Face the camera. Frame one person from at least the hips up, leaving room for the outstretched hands. Start with arms down. Raise them sideways to shoulder level and lower them. Watch the counter next to the timer increment on the return. The video is mirrored. Left and right refer to the participant.
 4. The app stops at the goal. You can also end early after at least one tracked frame. Save session to open Progress. Show the patient trend, then switch to Therapist for peak angles, target ranges and tracked frame counts. Export CSV downloads the filtered records.
@@ -62,7 +69,11 @@ The form score is the fraction of tracked frames passing the available checks, i
 
 ## Data and scope
 
-Keep the server on loopback. The WebSocket accepts local, same-origin clients. The browser sends one frame at a time to the local process, without audio. The app does not save images or videos. Session summaries and the editable display name use browser local storage. This is a single-patient prototype. Patient and Therapist are two views of the same local data without authentication, remote sync or access controls. Anyone with access to the browser profile can view saved results. Use demo data only.
+Keep the server on loopback. The WebSocket requires a signed-in local user. The browser sends one frame at a time to the local process, without audio. The app does not save images or videos.
+
+The local SQLite database (`motive.sqlite3`, configurable with `MOTIVE_DB`) holds user profiles, Argon2 password hashes, login records, the shared custom exercise catalog and per-account session summaries. Login cookies expire after 12 hours. The Patient and Therapist views both show the signed-in user's history. Admin status grants exercise management only. The previous browser-only history remains untouched and is not assigned to any account.
+
+Anyone with filesystem access to the database can read the stored summaries. This prototype has no clinical deployment controls or remote synchronization. Use demonstration data only.
 
 Both MediaPipe Pose Landmarker models, the font and the image assets work locally. See [preview assets](PREVIEW.md) for image provenance.
 
@@ -73,12 +84,14 @@ Both MediaPipe Pose Landmarker models, the font and the image assets work locall
 
 ## Verification
 
-Run `python -m unittest discover -s tests -v` for the movement tests. For a browser smoke test, keep the app running on port 8000 and run the following with your active Python environment.
+Run the following with your active Python environment. The browser test starts its own server and creates accounts in a disposable database. It does not use your local accounts.
 
 ```powershell
-python -m pip install playwright
+python -m pip install playwright httpx
+python -m unittest discover -s tests -v
+npm.cmd run build
 python -m playwright install chromium
 python tests/browser_smoke.py
 ```
 
-The test substitutes a canvas stream containing two generated reference poses for the physical camera. It uses the real model, WebSocket and UI. It checks matching frames and angles, recovery after a frozen camera, both live counters across three reps, pause and resume, storage across a reload, therapist view, CSV export, deletion and denied camera permission in an isolated browser context. Set `$env:MOTIVE_MODEL='lite'` before running the browser test to check Lite.
+The test substitutes a canvas stream containing two generated reference poses for the physical camera. It uses the real model, WebSocket and UI. It checks first-account setup, admin exercise creation, member login, archiving and restoring, matching frames and angles, recovery after a frozen camera, both live counters across three reps, pause and resume, storage across a reload, therapist view, CSV export, deletion and denied camera permission in an isolated browser context. Set `$env:MOTIVE_MODEL='lite'` before running the browser test to check Lite.

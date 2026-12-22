@@ -1,17 +1,64 @@
 from copy import copy
+from contextlib import asynccontextmanager
+import time
 import logging
 from pathlib import Path
 from struct import Struct
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from .pose import CameraPose
-from .tracker import Tracker, CATALOG
+from .tracker import Tracker
+from . import accounts
 
-app = FastAPI(title="Motive")
+
+@asynccontextmanager
+async def lifespan(app):
+    accounts.initialize()
+    yield
+
+
+app = FastAPI(title="Motive", lifespan=lifespan)
+app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+)
+app.include_router(accounts.router)
+
+
+@app.middleware("http")
+async def api_headers(request: Request, call_next):
+    if not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    if request.method not in ("GET", "HEAD"):
+        origin = request.headers.get("origin")
+        if (
+            origin and origin != f"{request.url.scheme}://{request.headers['host']}"
+        ) or request.headers.get("x-motive") != "1":
+            return JSONResponse({"detail": "Request origin rejected."}, status_code=403)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    # Never echo submitted passwords in a validation response.
+    error = exc.errors()[0]
+    field = str(error["loc"][-1])
+    message = {
+        "password": "Use a password of 8 to 256 characters.",
+        "email": "Enter a valid email address.",
+        "name": "Enter a name of 1 to 40 characters.",
+    }.get(field, "Check the submitted fields and try again.")
+    return JSONResponse({"detail": message}, status_code=422)
+
+
 DIST = Path(__file__).resolve().parents[1] / "dist"
 # Network byte order: frame number, last displayed result, resume generation, capture ms.
 HEADER = Struct(">IIII")
@@ -49,24 +96,35 @@ class Stream:
 @app.websocket("/api/track/{exercise}/{side}")
 async def track(socket: WebSocket, exercise: str, side: str, model: str = "full"):
     origin = urlsplit(socket.headers.get("origin", ""))
+    token = socket.cookies.get(accounts.COOKIE)
+    user = await run_in_threadpool(accounts.find_user, token)
+    rule = await run_in_threadpool(accounts.lookup, exercise)
     if (
         origin.netloc != socket.headers.get("host")
         or origin.hostname not in ("127.0.0.1", "localhost", "::1")
-        or exercise not in CATALOG
-        or (side == "both" and CATALOG[exercise]["mode"] != "arms")
+        or not user
+        or not rule
+        or rule.get("archived")
+        or (side == "both" and rule["mode"] != "arms")
         or side not in ("both", "left", "right")
         or model not in ("lite", "full")
     ):
         await socket.close(code=1008)
         return
     await socket.accept()
-    stream = Stream(Tracker(exercise, side))
+    stream = Stream(Tracker(rule.get("movement", exercise), side, rule))
+    checked = time.monotonic()
     camera = None
     try:
         camera = await run_in_threadpool(CameraPose, model)
         await socket.send_json({"ready": True, "model": camera.model})
         while True:
             frame = await socket.receive_bytes()
+            if time.monotonic() - checked > 5:
+                if not await run_in_threadpool(accounts.find_user, token):
+                    await socket.close(code=1008)
+                    return
+                checked = time.monotonic()
             data = await run_in_threadpool(stream.step, frame, camera)
             await socket.send_json(data)
     except WebSocketDisconnect:
