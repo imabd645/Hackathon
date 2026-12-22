@@ -4,7 +4,7 @@ import time
 import logging
 from pathlib import Path
 from struct import Struct
-from urllib.parse import urlsplit
+
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
+from .origins import ALLOWED_HOSTS, expected_origin
 from .pose import CameraPose
 from .tracker import Tracker
 from . import accounts
@@ -26,7 +27,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Motive", lifespan=lifespan)
 app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+    TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS
 )
 app.include_router(accounts.router)
 
@@ -38,7 +39,7 @@ async def api_headers(request: Request, call_next):
     if request.method not in ("GET", "HEAD"):
         origin = request.headers.get("origin")
         if (
-            origin and origin != f"{request.url.scheme}://{request.headers['host']}"
+            origin and origin != expected_origin(request)
         ) or request.headers.get("x-motive") != "1":
             return JSONResponse({"detail": "Request origin rejected."}, status_code=403)
     response = await call_next(request)
@@ -95,13 +96,12 @@ class Stream:
 
 @app.websocket("/api/track/{exercise}/{side}")
 async def track(socket: WebSocket, exercise: str, side: str, model: str = "full"):
-    origin = urlsplit(socket.headers.get("origin", ""))
+    origin = socket.headers.get("origin")
     token = socket.cookies.get(accounts.COOKIE)
     user = await run_in_threadpool(accounts.find_user, token)
     rule = await run_in_threadpool(accounts.lookup, exercise)
     if (
-        origin.netloc != socket.headers.get("host")
-        or origin.hostname not in ("127.0.0.1", "localhost", "::1")
+        not origin or origin != expected_origin(socket)
         or not user
         or not rule
         or rule.get("archived")

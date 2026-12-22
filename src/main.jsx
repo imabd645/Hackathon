@@ -25,7 +25,9 @@ import "./style.css"
 import "./pages.css"
 import { Accounts, api } from "./Accounts"
 import { Admin } from "./Admin"
+import { Landing } from "./Landing"
 import "./accounts.css"
+import "./landing.css"
 
 const tabs = [
   ["Live session", Video],
@@ -321,6 +323,7 @@ function App({ state, setState, refresh }) {
     open("")
     setMessage("")
   }
+  if (page === "home") return <Landing onStart={(id) => choose(id || config.idExercise)} />
   const links = user.admin ? [...tabs, adminTab] : tabs
   const initials = user.name
     .split(/\s+/)
@@ -337,7 +340,7 @@ function App({ state, setState, refresh }) {
             href="./"
             onClick={(e) => {
               e.preventDefault()
-              setPage(0)
+              if (!locked) setPage("home")
             }}
           >
             <img src="/motive.svg" alt="" />
@@ -520,8 +523,8 @@ function App({ state, setState, refresh }) {
           </p>
           <h3>Your privacy</h3>
           <p>
-            The local Python server processes frames in memory. Saved measurements belong to your account
-            on this computer. Use Progress to review, export or delete them.
+            The Motive server processes webcam frames in memory. Saved measurements belong to your account
+            on that server. Use Progress to review, export or delete them.
           </p>
           <button className="primary" onClick={close}>
             Got it

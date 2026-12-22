@@ -17,6 +17,7 @@ with isolated_server() as url, sync_playwright() as pw:
     )
     page.add_init_script("""
       navigator.mediaDevices.getUserMedia = async () => {
+        window.requestedCamera = true
         const canvas = document.createElement('canvas')
         canvas.width = 900
         canvas.height = location.search.includes('cropped') ? 408 : 600
@@ -63,10 +64,29 @@ with isolated_server() as url, sync_playwright() as pw:
             # fall outside this camera view when the arms are at rest.
             expect(page.locator(".skeleton circle")).to_have_count(8)
 
+    expect(page.locator("h1")).to_contain_text("Home rehab")
+    click("Pose overlay")
+    expect(page.locator(".skeleton")).to_have_count(0)
+    click("Pose overlay")
+    expect(page.locator(".skeleton")).to_have_count(1)
+    page.get_by_role("link", name="Explore exercises").click()
+    page.locator("#movement").select_option("extension")
+    expect(page.locator(".sample-diagram")).to_contain_text("Side view")
+    page.locator(".sample-guide button").first.click()
+    expect(page.locator(".sample-guide button").first).to_have_attribute("aria-pressed", "true")
+    page.locator("summary").first.click()
+    expect(page.locator("details[open] p")).to_be_visible()
+    assert not page.evaluate("window.requestedCamera")
+    click("Log in")
+    page.get_by_role("link", name="Motive home").click()
+    click("Get started")
     page.get_by_label("Display name").fill("New account")
     page.get_by_label("Email address").fill("owner@example.org")
     page.locator("[name=password]").fill("test-only-credentials")
     click("Create account")
+    page.locator(".navbar .brand").click()
+    click("Use this exercise")
+    expect(page.locator(".select")).to_contain_text("Lateral arm raise")
     click("Admin")
     click("New exercise")
     click("Lateral arm raise")
@@ -179,6 +199,7 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(page.locator("main")).to_contain_text("No sessions")
     click("Patient profile")
     click("Log out")
+    click("Log in")
     page.get_by_label("Email address").fill("owner@example.org")
     page.locator("[name=password]").fill("test-only-credentials")
     click("Log in")

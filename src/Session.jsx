@@ -103,11 +103,11 @@ function Skeleton({ data, preview }) {
   )
 }
 
-export function ExamplePhoto() {
+export function ExamplePhoto({ overlay = true }) {
   return (
     <>
       <img className="photo" src="/raise.png" alt="Lateral arm raise with pose tracking" />
-      <Skeleton data={{ ...sample, angles: { left: 90, right: 90 } }} preview />
+      {overlay && <Skeleton data={{ ...sample, angles: { left: 90, right: 90 } }} preview />}
     </>
   )
 }

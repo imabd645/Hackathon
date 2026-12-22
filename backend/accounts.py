@@ -23,6 +23,7 @@ from pydantic import (
     model_validator,
 )
 
+from .origins import LOCAL_HOSTS
 from .tracker import CATALOG
 
 DB = Path(
@@ -219,7 +220,7 @@ def sign_in(db, request, response, owner):
         max_age=TTL,
         httponly=True,
         samesite="strict",
-        secure=request.url.scheme == "https",
+        secure=request.url.scheme == "https" or request.url.hostname not in LOCAL_HOSTS,
     )
     return {"ok": True}
 

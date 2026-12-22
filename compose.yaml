@@ -1,0 +1,16 @@
+services:
+  motive:
+    build: .
+    ports:
+      - "127.0.0.1:${MOTIVE_PORT:-8080}:8000"
+    environment:
+      MOTIVE_PUBLIC_ORIGIN: "${MOTIVE_PUBLIC_ORIGIN:-}"
+    volumes:
+      - motive-data:/data
+    init: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  motive-data:

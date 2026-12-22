@@ -10,6 +10,7 @@ import {
   UserRound,
 } from "lucide-react"
 import { ExamplePhoto } from "./Session"
+import { Landing } from "./Landing"
 
 export async function api(path, method = "GET", body, user) {
   const headers = { "X-Motive": "1", "Content-Type": "application/json" }
@@ -26,8 +27,7 @@ export async function api(path, method = "GET", body, user) {
   return result
 }
 
-function Auth({ first, refresh }) {
-  const [signup, setSignup] = useState(first)
+function Auth({ first, refresh, signup }) {
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -48,10 +48,10 @@ function Auth({ first, refresh }) {
   return (
     <main className="auth">
       <div className="access">
-        <div className="brand">
+        <a href="#home" className="brand" aria-label="Motive home">
           <img src="/motive.svg" alt="" />
           Motive
-        </div>
+        </a>
         <form onSubmit={submit}>
           <h1>{signup ? "Create your account" : "Welcome back"}</h1>
           <p>
@@ -131,7 +131,7 @@ function Auth({ first, refresh }) {
               type="button"
               disabled={busy}
               onClick={() => {
-                setSignup(!signup)
+                location.hash = signup ? "login" : "signup"
                 setError("")
                 setVisible(false)
               }}
@@ -142,7 +142,7 @@ function Auth({ first, refresh }) {
         </form>
         <p className="local-note">
           <LockKeyhole size={15} />
-          Your data stays on this computer.
+          Motive processes camera frames without saving video.
         </p>
       </div>
       <aside className="showcase">
@@ -166,10 +166,16 @@ function Auth({ first, refresh }) {
 
 export function Accounts({ children }) {
   const [state, setState] = useState(null)
+  const [route, setRoute] = useState(location.hash)
   const [offline, setOffline] = useState(false)
   async function refresh(broadcast = false) {
     try {
       const latest = await api("state")
+      if (latest.user && ["#signup", "#login"].includes(location.hash)) {
+        window.history.replaceState(null, "", location.pathname + location.search)
+        setRoute("")
+        window.scrollTo(0, 0)
+      }
       setState(latest)
       setOffline(false)
       if (broadcast && window.BroadcastChannel) {
@@ -182,6 +188,11 @@ export function Accounts({ children }) {
     }
   }
   useEffect(() => {
+    function navigate() {
+      setRoute(location.hash)
+      if (["#login", "#signup", "#home", ""].includes(location.hash)) window.scrollTo(0, 0)
+    }
+    window.addEventListener("hashchange", navigate)
     const sync = () => refresh()
     const channel = window.BroadcastChannel ? new BroadcastChannel("motive-session") : null
     if (channel) channel.onmessage = sync
@@ -189,6 +200,7 @@ export function Accounts({ children }) {
     window.addEventListener("focus", sync)
     sync()
     return () => {
+      window.removeEventListener("hashchange", navigate)
       channel?.close()
       window.removeEventListener("motive-session", sync)
       window.removeEventListener("focus", sync)
@@ -198,13 +210,17 @@ export function Accounts({ children }) {
     return (
       <main className="wrap empty">
         <h2>Couldn’t reach Motive</h2>
-        <p>Check that the local server is running.</p>
+        <p>Check that the Motive server is running.</p>
         <button className="primary" onClick={() => refresh()}>
           Try again
         </button>
       </main>
     )
   if (!state) return <main className="wrap empty">Opening Motive…</main>
-  if (!state.user) return <Auth key={String(state.first)} first={state.first} refresh={refresh} />
+  if (!state.user) {
+    if (route === "#login" || route === "#signup")
+      return <Auth key={route} first={state.first} signup={route === "#signup"} refresh={refresh} />
+    return <Landing />
+  }
   return children(state, setState, refresh)
 }

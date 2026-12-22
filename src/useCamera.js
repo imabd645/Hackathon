@@ -98,7 +98,7 @@ export function useCamera(video, onFinish) {
       if (active()) finish(reason)
     }
     const disconnected = () =>
-      fail("Pose tracking disconnected. Check that the local Python server is running and try again.")
+      fail("Pose tracking disconnected. Check that the Motive server is running and try again.")
     try {
       if (!navigator.mediaDevices?.getUserMedia)
         return fail("Camera access requires localhost or HTTPS in a supported browser.")
