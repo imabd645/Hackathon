@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from .origins import ALLOWED_HOSTS, expected_origin
 from .pose import CameraPose
 from .tracker import Tracker, supports_side
-from . import accounts, chat
+from . import accounts, chat, care
 
 
 @asynccontextmanager
@@ -28,6 +28,7 @@ app = FastAPI(title="Motive", lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 app.include_router(accounts.router)
 app.include_router(chat.router)
+app.include_router(care.router)
 
 
 @app.middleware("http")

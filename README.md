@@ -10,7 +10,7 @@ The public home page shows a sample pose overlay, a walkthrough, all ten illustr
 
 ## Ask Motive and Gemini
 
-Sign in and open **Ask Motive** in the top bar (the speech bubbles on smaller screens). Confirm you are 18 or older. Age range and gender are optional and stay in the tab. Try “Show me a seated movement”, “I want to practice reaching overhead”, “Another option” or “Why aren't my reps counting?” Select **Preview** to watch a demonstration. **Use exercise** opens the exercise without activating the camera.
+Sign in and open **Ask Motive** in the top bar (the speech bubbles on smaller screens). The sidebar asks you to confirm you are 18 or older once. Motive saves the optional age range and gender, adult confirmation and Gemini choices per account. The server loads them with each message. **Start over** clears the conversation. Use **Chat settings** to edit or delete saved preferences. Try “Show me a seated movement”, “I want to practice reaching overhead”, “Another option” or “Why aren't my reps counting?” Select **Preview** to watch a demonstration. **Use exercise** opens the exercise without activating the camera.
 
 Without a key the guide searches the built-in library on the Motive server. For optional AI matching, create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` on the backend. The default model is `gemini-3.1-flash-lite`. Set `GEMINI_MODEL` to use another compatible Gemini model with structured output. Keep keys out of frontend variables, source control and screenshots.
 
@@ -24,7 +24,7 @@ npm.cmd run build
 npm.cmd start
 ```
 
-When configured, select **Use Gemini** at the start of a chat. Motive processes messages on its own server and sends only predefined movement topics and matching public library entries to Google for selection and description. Account data, raw messages, profile answers, camera frames and workout history stay out of the Gemini request. A failed provider request switches that answer to library search. Requests to Gemini are capped at 10 per account and 90 total per minute per server process. The app keeps no chat transcript in its database. Closing the chat clears the visible conversation.
+When configured, select **Use Gemini** in chat settings. Motive processes messages on its own server. By default only predefined movement topics and matching public library entries go to Google. Keep `GEMINI_PAID_SERVICE` unset for unpaid services. Only after verifying a paid deployment and its data-handling requirements, set `GEMINI_PAID_SERVICE=1` to offer a separate opt-in for users to include age range and gender in each Gemini match. This flag does not activate billing. Names, emails, raw messages, camera frames, plans and workout history stay out of the Gemini request. A failed provider request switches that answer to library search. Requests to Gemini are capped at 10 per account and 90 total per minute per server process. The app keeps no chat transcript in its database. Closing the chat clears the visible conversation.
 
 This adult demo is for general exercise discovery. It cannot assess symptoms or choose treatment. Keyword checks can miss details. Avoid entering personal or medical information. Review the [Gemini API terms](https://ai.google.dev/gemini-api/terms) before enabling it, including the age, availability, data-use and clinical-use restrictions.
 
@@ -78,6 +78,17 @@ For frontend development, leave that backend running, then run `npm.cmd run dev`
 - As administrator, open **Admin → New exercise**. Select one of the ten illustrated exercises. Choose a unique name, minimum and maximum target angles, a repetition goal and three instruction lines. The movement determines which joints are tracked, the starting threshold, the camera view and form checks. Adjust the instructions to match your chosen angles.
 - Select **Add exercise** to publish it to this installation. Use **Exercises → Custom** to find it. The selected movement remains the basis of the tracking algorithm and illustration. The app does not train a new pose model.
 - Copy an exercise to create a variation. Archive one to hide it from the live picker and library while retaining saved results. Restore it from **Admin → Archived**. If another browser already has the library open, return to the tab or refresh it to load updates.
+
+## Doctor portal and patient plans
+
+1. Sign up separately as doctor and patient. An administrator verifies the doctor outside the app, then opens **Admin → Doctor access**, enters the doctor's registered email and selects **Grant access**. The administrator can grant their own account this role for a demo.
+2. The doctor opens **Care → Doctor portal**, enters the patient's existing Motive account email and selects **Invite patient**. Invitations appear inside Motive. Email addresses are unverified and no email is sent.
+3. The patient opens **Care** and checks the doctor's identity before accepting. A connected doctor can review all past and future saved sessions, including dates, exercise names, sides, repetitions, form scores, angles and duration. They cannot edit or delete workouts or view camera frames, chat settings or messages.
+4. In **View patient**, choose a built-in or active custom exercise, tracking side, repetition goal and optional instructions. Mark it **Assigned** or **Suggested** and select **Add to plan**. Reuse that exercise and side to update an entry. **Refresh progress** loads newly saved sessions. Filter progress by exercise to review the patient's results.
+5. In **Care**, the patient can preview each movement and choose **Use exercise** to load its side and goal in Live session. Saving a session makes it available for review. Archived exercises stay visible in plans but cannot be started there.
+6. Either party can disconnect. Revoking doctor access under **Admin** removes all that doctor's patient connections. Both actions delete affected plans and prevent further access while preserving the patient's workouts. Refresh the page to clear previously loaded information.
+
+Use fictional accounts and data for this prototype. Access grants do not verify professional credentials.
 
 ## Live demo
 
@@ -135,7 +146,7 @@ The form score is the fraction of tracked frames passing the available checks, i
 
 The WebSocket requires a signed-in user. The browser sends one frame at a time to the Motive server, without audio. The app processes frames in memory and does not save images or videos.
 
-The local SQLite database (`motive.sqlite3`, configurable with `MOTIVE_DB`) holds user profiles, Argon2 password hashes, login records, the shared custom exercise catalog and per-account session summaries. Login cookies expire after 12 hours. The Patient and Therapist views both show the signed-in user's history. Admin status grants exercise management only. The previous browser-only history remains untouched and is not assigned to any account.
+The local SQLite database (`motive.sqlite3`, configurable with `MOTIVE_DB`) holds user profiles, Argon2 password hashes, login records, the shared custom exercise catalog and per-account session summaries. Login cookies expire after 12 hours. The Patient and Therapist views both show the signed-in user's history. The database also stores chat preferences, doctor roles, patient connections and exercise plans. Admins manage the exercise library and doctor roles. Doctor access to a patient’s history requires an accepted connection. The previous browser-only history remains untouched and is not assigned to any account.
 
 Anyone with filesystem access to the database can read the stored summaries. This prototype has no clinical deployment controls or remote synchronization. Use demonstration data only.
 
@@ -158,6 +169,7 @@ python -m playwright install chromium
 python tests/browser_smoke.py
 python tests/profile_smoke.py
 python tests/chat_smoke.py
+python tests/care_smoke.py
 ```
 
 The side-view smoke test uses the illustrated exercise previews as simulated camera input, checks three reps for each movement and saves both sessions in the disposable database. The general browser test substitutes a canvas stream containing two generated reference poses for the physical camera. It uses the real model, WebSocket and UI. It checks first-account setup, admin exercise creation, member login, archiving and restoring, matching frames and angles, recovery after a frozen camera, both live counters across three reps, pause and resume, storage across a reload, therapist view, CSV export, deletion and denied camera permission in an isolated browser context. Set `$env:MOTIVE_MODEL='lite'` before running the browser test to check Lite.

@@ -50,7 +50,7 @@ const questions = [
   ],
   [
     "How can I share results with my therapist?",
-    "Open Progress and switch to Therapist to review peak angles, target ranges and tracked frames together. You can also export your results as a CSV file. Both views show only your account’s sessions.",
+    "A doctor with portal access can invite you using your Motive account email. Open Care to review the invitation, share saved sessions or disconnect. You can also export a CSV from Progress.",
   ],
   [
     "Can I add a custom exercise?",

@@ -65,6 +65,30 @@ def initialize():
             id TEXT PRIMARY KEY, name_key TEXT UNIQUE NOT NULL, definition TEXT NOT NULL,
             archived INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS chat_profiles (
+            owner INTEGER PRIMARY KEY REFERENCES users(id), data TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS doctors (
+            id INTEGER PRIMARY KEY REFERENCES users(id)
+        );
+        CREATE TABLE IF NOT EXISTS connections (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doctor INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
+            patient INTEGER NOT NULL REFERENCES users(id),
+            accepted INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(doctor,patient), CHECK(doctor <> patient)
+        );
+        CREATE INDEX IF NOT EXISTS by_patient ON connections(patient);
+        CREATE VIEW IF NOT EXISTS patient_connections AS
+            SELECT * FROM connections
+            WHERE patient NOT IN (SELECT id FROM doctors);
+        CREATE TABLE IF NOT EXISTS plans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            connection INTEGER NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+            exercise TEXT NOT NULL, side TEXT NOT NULL, goal INTEGER NOT NULL,
+            kind TEXT NOT NULL, note TEXT NOT NULL,
+            UNIQUE(connection,exercise,side)
+        );
         CREATE TABLE IF NOT EXISTS attempts (
             email TEXT PRIMARY KEY, failures INTEGER NOT NULL, until INTEGER NOT NULL
         );
@@ -143,11 +167,15 @@ def find_user(token):
         return None
     with database() as db:
         row = db.execute(
-            """SELECT u.id,u.email,u.name,u.admin FROM logins l
+            """SELECT u.id,u.email,u.name,u.admin, EXISTS(SELECT 1 FROM doctors WHERE id=u.id) AS doctor FROM logins l
             JOIN users u ON l.owner=u.id WHERE l.digest=? AND l.expires>?""",
             (digest(token), time.time()),
         ).fetchone()
-    return {**row, "admin": bool(row["admin"])} if row else None
+    return (
+        {**row, "admin": bool(row["admin"]), "doctor": bool(row["doctor"])}
+        if row
+        else None
+    )
 
 
 def current(request: Request):
@@ -187,6 +215,15 @@ def custom_catalog(db):
     }
 
 
+def saved_workouts(db, owner):
+    return [
+        json.loads(r["data"])
+        for r in db.execute(
+            "SELECT data FROM workouts WHERE owner=? ORDER BY id DESC", (owner,)
+        )
+    ]
+
+
 @router.get("/state")
 def state(request: Request):
     user = find_user(request.cookies.get(COOKIE))
@@ -196,14 +233,16 @@ def state(request: Request):
                 "user": None,
                 "first": db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None,
             }
-        history = [
-            json.loads(r["data"])
-            for r in db.execute(
-                "SELECT data FROM workouts WHERE owner=? ORDER BY id DESC",
-                (user["id"],),
-            )
-        ]
-        return {"user": user, "history": history, "custom": custom_catalog(db)}
+        pending = db.execute(
+            "SELECT COUNT(*) FROM patient_connections WHERE patient=? AND NOT accepted",
+            (user["id"],),
+        ).fetchone()[0]
+        return {
+            "user": user,
+            "history": saved_workouts(db, user["id"]),
+            "custom": custom_catalog(db),
+            "pending": pending,
+        }
 
 
 def sign_in(db, request, response, owner):

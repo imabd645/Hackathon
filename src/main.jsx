@@ -16,6 +16,7 @@ import {
   Target,
   Trash2,
   ShieldCheck,
+  Stethoscope,
   LogOut,
 } from "lucide-react"
 import { Session, Library } from "./Session"
@@ -25,6 +26,7 @@ import "./style.css"
 import "./pages.css"
 import { Accounts, api } from "./Accounts"
 import { Admin } from "./Admin"
+import { Care } from "./Care"
 import { Landing } from "./Landing"
 import "./accounts.css"
 import "./landing.css"
@@ -34,6 +36,7 @@ const tabs = [
   ["Live session", Video],
   ["Exercises", BookOpen],
   ["Progress", ChartNoAxesCombined],
+  ["Care", Stethoscope],
 ]
 const adminTab = ["Admin", ShieldCheck]
 function Modal({ title, close, children }) {
@@ -97,8 +100,8 @@ function exportCSV(rows, exercises) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
-function Progress({ exercises, history, goLive, remove }) {
-  const [therapist, setTherapist] = useState(false)
+function Progress({ exercises, history, goLive, remove, review = false }) {
+  const [therapist, setTherapist] = useState(review)
   const [filter, setFilter] = useState("all")
   const [deleting, setDeleting] = useState(null)
   const rows = history.filter((s) => filter === "all" || s.idExercise === filter)
@@ -108,16 +111,23 @@ function Progress({ exercises, history, goLive, remove }) {
   return (
     <>
       <div className="title-row">
-        <h1>Progress</h1>
-        <div className="switcher">
-          {["Patient", "Therapist"].map((role, i) => (
-            <button key={role} aria-pressed={therapist === !!i} onClick={() => setTherapist(!!i)}>
-              {role}
-            </button>
-          ))}
-        </div>
+        {review ? <h2>Patient progress</h2> : <h1>Progress</h1>}
+        {!review && (
+          <div className="switcher">
+            {["Patient", "Therapist"].map((role, i) => (
+              <button key={role} aria-pressed={therapist === !!i} onClick={() => setTherapist(!!i)}>
+                {role}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      {!history.length ? (
+      {!history.length && review ? (
+        <section className="card empty">
+          <h3>No sessions saved yet</h3>
+          <p>Saved workouts will appear here after the patient completes a session.</p>
+        </section>
+      ) : !history.length ? (
         <section className="card empty">
           <ChartNoAxesCombined size={42} />
           <h2>No sessions saved yet</h2>
@@ -144,14 +154,16 @@ function Progress({ exercises, history, goLive, remove }) {
                 </option>
               ))}
             </select>
-            <button
-              className="outline"
-              disabled={!rows.length}
-              onClick={() => exportCSV(rows, exercises)}
-            >
-              <Download size={17} />
-              Export CSV
-            </button>
+            {!review && (
+              <button
+                className="outline"
+                disabled={!rows.length}
+                onClick={() => exportCSV(rows, exercises)}
+              >
+                <Download size={17} />
+                Export CSV
+              </button>
+            )}
           </div>
           {rows.length ? (
             <>
@@ -202,7 +214,7 @@ function Progress({ exercises, history, goLive, remove }) {
                           "Time",
                           "Form",
                           ...(therapist ? ["Peak angle", "Target", "Frames"] : []),
-                          "",
+                          ...(review ? [] : [""]),
                         ].map((col) => (
                           <th key={col}>{col}</th>
                         ))}
@@ -226,14 +238,16 @@ function Progress({ exercises, history, goLive, remove }) {
                               <td>{r.samples}</td>
                             </>
                           )}
-                          <td>
-                            <button
-                              aria-label={"Delete session " + date(r.id)}
-                              onClick={() => setDeleting(r.id)}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </td>
+                          {!review && (
+                            <td>
+                              <button
+                                aria-label={"Delete session " + date(r.id)}
+                                onClick={() => setDeleting(r.id)}
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -311,7 +325,7 @@ function App({ state, setState, refresh }) {
       setConfig((c) => ({ ...c, idExercise: "lateral", goal: 10, side: "both" }))
   }, [exercise.archived, locked, dialog])
   if (exercise.archived) exercises[config.idExercise] = exercise
-  const choose = (idExercise) => {
+  const choose = (idExercise, plan) => {
     const next = exercises[idExercise]
     const side =
       !next.sides[config.side] ||
@@ -319,7 +333,12 @@ function App({ state, setState, refresh }) {
       (next.mode === "profile" && exercise.movement !== next.movement)
         ? Object.keys(next.sides)[0]
         : config.side
-    setConfig({ ...config, idExercise, side, goal: next.goal || (exercise.goal ? 10 : config.goal) })
+    setConfig({
+      ...config,
+      idExercise,
+      side: plan?.side ?? side,
+      goal: plan?.goal ?? (next.goal || (exercise.goal ? 10 : config.goal)),
+    })
     camera.clearError()
     setPage(0)
     window.scrollTo(0, 0)
@@ -372,6 +391,9 @@ function App({ state, setState, refresh }) {
               >
                 <Icon />
                 {label}
+                {label === "Care" && state.pending > 0 && (
+                  <span className="care-dot" aria-hidden="true" />
+                )}
               </button>
             ))}
           </nav>
@@ -398,10 +420,13 @@ function App({ state, setState, refresh }) {
           <Session {...{ exercises, camera, video, config, choose, open, overlay, setOverlay }} />
         ) : page === 1 ? (
           <Library choose={choose} exercises={exercises} />
-        ) : page === 3 && user.admin ? (
+        ) : page === 3 ? (
+          <Care user={user} choose={choose} Progress={Progress} setState={setState} exercises={all} />
+        ) : page === 4 && user.admin ? (
           <Admin
             user={user}
             custom={custom}
+            refresh={refresh}
             update={(items) => setState((s) => ({ ...s, custom: items }))}
             choose={choose}
           />
@@ -499,7 +524,10 @@ function App({ state, setState, refresh }) {
       {dialog === "profile" && (
         <Modal title="My account" close={close}>
           <div className="user-details">
-            <b>{user.admin ? "Administrator" : "Member"}</b>
+            <b>
+              {user.admin ? "Administrator" : "Member"}
+              {user.doctor && " · Doctor"}
+            </b>
             <p>{user.email}</p>
           </div>
           <form
@@ -561,7 +589,8 @@ function App({ state, setState, refresh }) {
           <h3>Your privacy</h3>
           <p>
             The Motive server processes webcam frames in memory. Saved measurements belong to your
-            account on that server. Use Progress to review, export or delete them.
+            account on that server. Use Progress to review, export or delete them. In Care, you can
+            accept a doctor’s invitation to share all saved sessions or disconnect to stop sharing.
           </p>
           <button className="primary" onClick={close}>
             Got it

@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import { exercises, allExercises, Figure } from "./exercises"
 import { api } from "./Accounts"
+import { DoctorAccess } from "./Care"
 
 function initial(movement) {
   const base = allExercises[movement]
@@ -24,7 +25,7 @@ function initial(movement) {
   }
 }
 
-export function Admin({ custom, user, update, choose }) {
+export function Admin({ custom, user, update, choose, refresh }) {
   const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -217,6 +218,7 @@ export function Admin({ custom, user, update, choose }) {
           New exercise
         </button>
       </div>
+      <DoctorAccess user={user} refresh={refresh} />
       <div className="card manage">
         <div className="title-row">
           <h2>Custom exercises</h2>

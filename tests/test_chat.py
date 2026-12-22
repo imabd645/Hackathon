@@ -19,7 +19,10 @@ class ChatTest(TestCase):
         self.enterContext(patch.object(accounts, "DB", Path(folder) / "temp.sqlite3"))
         self.enterContext(
             patch.dict(
-                os.environ, GEMINI_API_KEY="fake-secret", GEMINI_MODEL="gemini-test"
+                os.environ,
+                GEMINI_API_KEY="fake-secret",
+                GEMINI_MODEL="gemini-test",
+                GEMINI_PAID_SERVICE="0",
             )
         )
         self.enterContext(patch.object(chat, "requests", chat.deque()))
@@ -31,10 +34,21 @@ class ChatTest(TestCase):
         self.assertEqual(self.ask("arms").status_code, 401)
         self.assertEqual(self.client.post("/api/signup", json=OWNER).status_code, 200)
 
+        self.profile = {
+            "adult": True,
+            "age": "35–44",
+            "gender": "Woman",
+            "gemini": True,
+            "share": False,
+        }
+        self.assertEqual(
+            self.client.put("/api/chat/profile", json=self.profile).status_code, 200
+        )
+
     def ask(self, text, **options):
         return self.client.post(
             "/api/chat",
-            json={"message": text, "adult": True, "gemini": True, **options},
+            json={"message": text, **options},
         )
 
     def provider(self, ids):
@@ -50,7 +64,21 @@ class ChatTest(TestCase):
         )
 
     def test_validation(self):
-        self.assertEqual(self.ask("arms", adult=False).status_code, 403)
+        self.assertEqual(
+            self.client.put("/api/chat/profile", json={"adult": False}).status_code, 403
+        )
+        self.assertEqual(
+            self.client.put(
+                "/api/chat/profile", json={**self.profile, "age": "16"}
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.client.put(
+                "/api/chat/profile", json={**self.profile, "share": True}
+            ).status_code,
+            422,
+        )
         for message in ("  ", "x" * 601):
             self.assertEqual(self.ask(message).status_code, 422)
         self.assertEqual(self.ask("arms", previous=["unknown"]).status_code, 422)
@@ -74,12 +102,20 @@ class ChatTest(TestCase):
             self.assertFalse(result["exercises"], query)
         self.assertIn("emergency", self.ask("sudden chest pain").json()["message"])
         self.assertIn("clinician", self.ask("knee injury").json()["message"])
+        self.client.put("/api/chat/profile", json={"adult": True})
         self.assertEqual(
-            self.ask("right side leg raise", gemini=False).json()["exercises"],
+            self.ask("right side leg raise").json()["exercises"],
             ["legraise-right"],
         )
         os.environ["GEMINI_API_KEY"] = ""
-        self.assertEqual(self.client.get("/api/chat").json(), {"configured": False})
+        self.assertEqual(
+            self.client.get("/api/chat").json(),
+            {
+                "configured": False,
+                "paid": False,
+                "profile": {**self.profile, "age": "", "gender": "", "gemini": False},
+            },
+        )
         self.assertEqual(self.ask("seated exercise").json()["exercises"], ["extension"])
         steps = self.ask("How do I do that?", previous=["legraise-left"]).json()
         self.assertIn("straight left leg", steps["message"])
@@ -112,6 +148,8 @@ class ChatTest(TestCase):
         data = json.dumps(payload["json"])
         for value in (
             "Anna",
+            "Woman",
+            "preferences",
             "52",
             "high shelf",
             OWNER["name"],
@@ -120,6 +158,35 @@ class ChatTest(TestCase):
         ):
             self.assertNotIn(value, data)
         self.assertIn("overhead reach", data)
+
+    def test_persist_and_reuse_per_account(self):
+        os.environ["GEMINI_PAID_SERVICE"] = "1"
+        profile = {**self.profile, "share": True}
+        self.client.put("/api/chat/profile", json=profile)
+        self.client.post("/api/logout")
+        self.client.post("/api/signup", json={**OWNER, "email": "another@example.org"})
+        self.assertIsNone(self.client.get("/api/chat").json()["profile"])
+        self.assertEqual(self.ask("arms").status_code, 403)
+        self.client.post("/api/logout")
+        self.client.post(
+            "/api/login", json={"email": OWNER["email"], "password": OWNER["password"]}
+        )
+        self.assertEqual(self.client.get("/api/chat").json()["profile"], profile)
+        self.provider(["overhead"])
+        for query in ("shoulders", "reaching overhead"):
+            self.assertEqual(self.ask(query).json()["source"], "gemini")
+            payload = self.post.call_args.kwargs["json"]
+            context = json.loads(payload["contents"][0]["parts"][0]["text"])
+            self.assertEqual(
+                context["preferences"],
+                {"age": profile["age"], "gender": profile["gender"]},
+            )
+        os.environ["GEMINI_PAID_SERVICE"] = "0"
+        self.ask("shoulders")
+        self.assertNotIn("Woman", str(self.post.call_args))
+        self.client.delete("/api/chat/profile")
+        self.assertIsNone(self.client.get("/api/chat").json()["profile"])
+        self.assertEqual(self.ask("arms").status_code, 403)
 
     def test_failure_and_quota(self):
         for ids in (["legraise"], ["other"], ["squat"], ["overhead", "overhead"]):

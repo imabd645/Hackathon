@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { ArrowRight, MessagesSquare, Play, RotateCcw, Send, X } from "lucide-react"
+import { ArrowRight, MessagesSquare, Play, RotateCcw, Send, X, Settings2 } from "lucide-react"
 import { api } from "./Accounts"
 import { exercises, Figure } from "./exercises"
 import { PreviewButton } from "./ExercisePreview"
@@ -14,29 +14,32 @@ const sources = {
   fallback: "Gemini unavailable · Library search",
 }
 
-function Intake({ configured, begin }) {
+function Intake({ configured, paid, profile, save, busy, cancel, forget }) {
+  const [gemini, setGemini] = useState(Boolean(profile?.gemini && configured))
   return (
     <form
       className="chat-intake"
       onSubmit={(e) => {
         e.preventDefault()
         const fields = new FormData(e.currentTarget)
-        begin({
+        save({
           age: fields.get("age"),
           gender: fields.get("gender"),
           adult: fields.has("adult"),
           gemini: fields.has("gemini"),
+          share: fields.has("share"),
         })
       }}
     >
       <div className="chat-bubble">
-        Hi! I can help you find exercise previews or troubleshoot tracking. What’s your age range and
-        gender? You can skip both.
+        {profile
+          ? "Edit your saved chat preferences."
+          : "Hi! What’s your age range and gender? You can skip both."}
       </div>
       <div className="chat-fields">
         <label>
           Age range
-          <select name="age">
+          <select name="age" defaultValue={profile?.age}>
             <option value="">Skip</option>
             {["18–24", "25–34", "35–44", "45–54", "55–64", "65+"].map((v) => (
               <option key={v}>{v}</option>
@@ -45,7 +48,7 @@ function Intake({ configured, begin }) {
         </label>
         <label>
           Gender
-          <select name="gender">
+          <select name="gender" defaultValue={profile?.gender}>
             <option value="">Skip</option>
             {["Woman", "Man", "Nonbinary", "Another gender"].map((v) => (
               <option key={v}>{v}</option>
@@ -53,21 +56,45 @@ function Intake({ configured, begin }) {
           </select>
         </label>
       </div>
-      <p>These answers stay in this tab. Matches are based on the movement you describe.</p>
+      <p>
+        Motive saves these choices to your account and reuses them for each message. You can change or
+        delete them here.
+      </p>
       <label className="chat-check">
-        <input name="adult" type="checkbox" required />
+        <input name="adult" type="checkbox" defaultChecked={profile?.adult} required />
         I’m 18 or older.
       </label>
       {configured && (
         <label className="chat-check">
-          <input name="gemini" type="checkbox" />
-          Use Gemini to match exercises. Only general movement topics and library entries go to Google.
+          <input
+            name="gemini"
+            type="checkbox"
+            checked={gemini}
+            onChange={(e) => setGemini(e.target.checked)}
+          />
+          Use Gemini to match exercises. Google receives movement topics and library entries.
         </label>
       )}
-      <button className="primary" disabled={configured === null}>
-        {configured === null ? "Connecting…" : "Start chat"}
-        <ArrowRight size={17} />
+      {gemini && paid && (
+        <label className="chat-check">
+          <input name="share" type="checkbox" defaultChecked={profile?.share} />
+          Also send my age range and gender to Gemini with each match.
+        </label>
+      )}
+      {(!gemini || !paid) && <p>Your age range and gender stay on Motive.</p>}
+      <button className="primary" disabled={busy}>
+        {busy ? "Saving…" : profile ? "Save preferences" : "Start chat"} <ArrowRight size={17} />
       </button>
+      {profile && (
+        <div className="chat-actions">
+          <button type="button" disabled={busy} onClick={cancel}>
+            Cancel
+          </button>
+          <button type="button" disabled={busy} onClick={forget}>
+            Delete preferences
+          </button>
+        </div>
+      )}
     </form>
   )
 }
@@ -102,16 +129,41 @@ function Chat({ user, choose, close }) {
   const input = useRef()
   const [configured, setConfigured] = useState(null)
   const [profile, setProfile] = useState(null)
+  const [paid, setPaid] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  async function load() {
+    setError("")
+    try {
+      const settings = await api("chat", "GET", undefined, user)
+      setProfile(settings.profile)
+      setConfigured(settings.configured)
+      setPaid(settings.paid)
+    } catch (e) {
+      setError(e.message)
+    }
+  }
   useEffect(() => {
     modal.current.showModal()
-    api("chat", "GET", undefined, user)
-      .then((data) => setConfigured(data.configured))
-      .catch(() => setConfigured(false))
+    load()
   }, [])
+  async function save(data) {
+    setBusy(true)
+    setError("")
+    try {
+      const result = await api("chat/profile", data ? "PUT" : "DELETE", data, user)
+      if (!data) reset()
+      setProfile(data ? result : null)
+      setEditing(false)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
     if (profile && !busy) input.current?.focus({ preventScroll: true })
@@ -128,8 +180,6 @@ function Chat({ user, choose, close }) {
         "POST",
         {
           message,
-          adult: profile.adult,
-          gemini: profile.gemini,
           previous: messages.at(-1)?.exercises || [],
         },
         user,
@@ -143,7 +193,6 @@ function Chat({ user, choose, close }) {
     }
   }
   function reset() {
-    setProfile(null)
     setMessages([])
     setError("")
     setDraft("")
@@ -158,16 +207,30 @@ function Chat({ user, choose, close }) {
         <div>
           <h2 id="chat-title">Ask Motive</h2>
           <p>
-            {profile?.gemini
+            {profile?.gemini && configured
               ? "Gemini · Exercise library"
               : configured === null
                 ? "Exercise library"
-                : configured && !profile
+                : configured && (!profile || editing)
                   ? "Gemini available"
                   : "Library search · Offline"}
           </p>
         </div>
-        {profile && (
+        {profile && !editing && (
+          <button
+            className="icon"
+            aria-label="Chat settings"
+            title="Chat settings"
+            disabled={busy}
+            onClick={() => {
+              setError("")
+              setEditing(true)
+            }}
+          >
+            <Settings2 size={19} />
+          </button>
+        )}
+        {profile && !editing && (
           <button
             className="icon"
             disabled={busy}
@@ -182,12 +245,44 @@ function Chat({ user, choose, close }) {
           <X size={21} />
         </button>
       </div>
-      {!profile ? (
-        <Intake configured={configured} begin={setProfile} />
+      {configured === null ? (
+        <div className="chat-intake">
+          {error ? (
+            <>
+              <p role="alert">{error}</p>
+              <button onClick={load}>Retry</button>
+            </>
+          ) : (
+            "Opening chat…"
+          )}
+        </div>
+      ) : !profile || editing ? (
+        <>
+          <Intake
+            key={profile ? "edit" : "new"}
+            {...{ configured, paid, profile, save, busy }}
+            cancel={() => {
+              setEditing(false)
+              setError("")
+            }}
+            forget={() => {
+              if (window.confirm("Delete saved chat preferences and clear this conversation?")) save()
+            }}
+          />
+          {error && (
+            <p className="chat-note" role="alert">
+              {error}
+            </p>
+          )}
+        </>
       ) : (
         <>
           <div className="chat-thread" role="log" ref={thread} aria-label="Conversation">
-            {details && <div className="chat-bubble mine">{details}</div>}
+            {details && (
+              <button className="chat-details" disabled={busy} onClick={() => setEditing(true)}>
+                Saved profile · {details}
+              </button>
+            )}
             <div className="chat-bubble">
               What movement would you like to explore, or what’s getting in the way? Try “I’d like to
               practice reaching a high shelf.”
@@ -244,7 +339,9 @@ function Chat({ user, choose, close }) {
                 <Send size={18} />
               </button>
             </form>
-            <p>Closing clears the conversation. Avoid personal or medical details.</p>
+            <p>
+              Closing clears messages. Your preferences stay saved. Avoid personal or medical details.
+            </p>
           </div>
         </>
       )}

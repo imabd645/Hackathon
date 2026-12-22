@@ -1,17 +1,17 @@
-"""Adult exercise-library chat. Only fixed library terms may leave Motive."""
+"""Adult library guide with per-account preferences. Never forward raw chat text."""
 
 from collections import deque
 import json
 import os
 import re
 import time
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, StrictBool, StringConstraints, field_validator
 
-from .accounts import Input, current
+from .accounts import Input, current, database
 from .tracker import CATALOG
 
 router = APIRouter(prefix="/api/chat")
@@ -65,9 +65,15 @@ HEALTH = re.compile(
 requests = deque()
 
 
-class ChatRequest(Input):
+class ChatProfile(Input):
+    age: Literal["", "18–24", "25–34", "35–44", "45–54", "55–64", "65+"] = ""
+    gender: Literal["", "Woman", "Man", "Nonbinary", "Another gender"] = ""
     adult: StrictBool
     gemini: StrictBool = False
+    share: StrictBool = False
+
+
+class ChatRequest(Input):
     message: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)
     ]
@@ -92,9 +98,43 @@ def api_key():
     return os.getenv("GEMINI_API_KEY", "").strip()
 
 
+def paid_service():
+    return os.getenv("GEMINI_PAID_SERVICE") == "1"
+
+
+def saved_profile(user=Depends(current)):
+    with database() as db:
+        row = db.execute(
+            "SELECT data FROM chat_profiles WHERE owner=?", (user["id"],)
+        ).fetchone()
+    return ChatProfile.model_validate_json(row["data"]) if row else None
+
+
 @router.get("")
-def status(user=Depends(current)):
-    return {"configured": bool(api_key())}
+def status(profile=Depends(saved_profile)):
+    return {"configured": bool(api_key()), "paid": paid_service(), "profile": profile}
+
+
+@router.put("/profile")
+def save_profile(profile: ChatProfile, user=Depends(current)):
+    if not profile.adult:
+        raise HTTPException(403, "This guide is for adults aged 18 and over.")
+    if profile.share and not (profile.gemini and paid_service() and api_key()):
+        raise HTTPException(422, "Profile sharing is unavailable.")
+    with database() as db:
+        db.execute(
+            """INSERT INTO chat_profiles(owner,data) VALUES(?,?)
+                      ON CONFLICT(owner) DO UPDATE SET data=excluded.data""",
+            (user["id"], profile.model_dump_json()),
+        )
+    return profile
+
+
+@router.delete("/profile")
+def forget_profile(user=Depends(current)):
+    with database() as db:
+        db.execute("DELETE FROM chat_profiles WHERE owner=?", (user["id"],))
+    return {"ok": True}
 
 
 def check_quota(user_id):
@@ -113,11 +153,18 @@ def steps_for(key):
     return [description.replace("{side}", side) for _, description in exercise["steps"]]
 
 
-async def suggest(topics, choices):
+async def suggest(topics, choices, profile):
     model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.1-flash-lite"
     if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]+", model):
         raise ValueError("Invalid model")
     catalog = {k: {"name": LIBRARY[k], "movement": steps_for(k)[1]} for k in choices}
+    context = {"topics": topics, "catalog": catalog}
+    if profile.share and paid_service():
+        context["preferences"] = {
+            key: value
+            for key, value in profile.model_dump(include={"age", "gender"}).items()
+            if value
+        }
     schema = {
         "type": "object",
         "properties": {
@@ -139,7 +186,8 @@ async def suggest(topics, choices):
                         "You are Motive's adult movement library guide. Choose one or two distinct exercise IDs "
                         "that best illustrate the requested topics. In under 250 characters, explain what moves "
                         "in those previews in plain English. Only describe the catalog. No medical advice, "
-                        "claims of benefit or suitability, training plans, dosage, links or formatting."
+                        "claims of benefit or suitability, training plans, dosage, links or formatting. "
+                        "Never mention demographic details or infer abilities from them."
                     )
                 }
             ]
@@ -147,7 +195,7 @@ async def suggest(topics, choices):
         "contents": [
             {
                 "role": "user",
-                "parts": [{"text": json.dumps({"topics": topics, "catalog": catalog})}],
+                "parts": [{"text": json.dumps(context)}],
             }
         ],
         "generationConfig": {
@@ -181,9 +229,11 @@ def reply(message, exercises=(), source="guide"):
 
 
 @router.post("")
-async def chat(data: ChatRequest, user=Depends(current)):
-    if not data.adult:
-        raise HTTPException(403, "This guide is for adults aged 18 and over.")
+async def chat(
+    data: ChatRequest, user=Depends(current), profile=Depends(saved_profile)
+):
+    if not profile or not profile.adult:
+        raise HTTPException(403, "Open chat settings and save your preferences first.")
     query = " ".join(
         data.message.casefold().replace("’", "'").replace("-", " ").split()
     )
@@ -241,10 +291,10 @@ async def chat(data: ChatRequest, user=Depends(current)):
             "That covers the available previews for this movement. Which other area would you like to explore?"
         )
     source = "library"
-    if data.gemini and api_key():
+    if profile.gemini and api_key():
         check_quota(user["id"])
         try:
-            result = await suggest(topics, choices)
+            result = await suggest(topics, choices, profile)
             return reply(result.message, result.exercises, "gemini")
         except (
             httpx.HTTPError,
