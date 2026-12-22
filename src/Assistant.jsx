@@ -38,10 +38,21 @@ function Intake({ configured, paid, profile, save, busy, cancel, forget }) {
           : "Hi! What’s your age range and gender? You can skip both."}
       </div>
       <div className="chat-fields">
-        <SearchSelect name="age" label="Age range" defaultValue={profile?.age}
-          options={[[ "","Skip"], ...["18–24","25–34","35–44","45–54","55–64","65+"].map(v=>[v,v])]}/>
-        <SearchSelect name="gender" label="Gender" defaultValue={profile?.gender}
-          options={[[ "","Skip"], ...["Woman","Man","Nonbinary","Another gender"].map(v=>[v,v])]}/>
+        <SearchSelect
+          name="age"
+          label="Age range"
+          defaultValue={profile?.age}
+          options={[
+            ["", "Skip"],
+            ...["18–24", "25–34", "35–44", "45–54", "55–64", "65+"].map((v) => [v, v]),
+          ]}
+        />
+        <SearchSelect
+          name="gender"
+          label="Gender"
+          defaultValue={profile?.gender}
+          options={[["", "Skip"], ...["Woman", "Man", "Nonbinary", "Another gender"].map((v) => [v, v])]}
+        />
       </div>
       <p>
         Motive saves these choices to your account and reuses them for each message. You can change or

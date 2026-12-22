@@ -293,9 +293,18 @@ export function Session({ exercises, camera, video, config, choose, open, overla
         <h1>Live session</h1>
         <div className="tools">
           <div className="picker">
-            <span className="mini-figure" aria-hidden="true"><Figure id={movement} side={exercise.fixedSide}/></span>
-            <SearchSelect label="Live exercise" hideLabel className="select" options={exerciseOptions(exercises)}
-              value={id} onChange={choose} disabled={!preview}/>
+            <span className="mini-figure" aria-hidden="true">
+              <Figure id={movement} side={exercise.fixedSide} />
+            </span>
+            <SearchSelect
+              label="Live exercise"
+              hideLabel
+              className="select"
+              options={exerciseOptions(exercises)}
+              value={id}
+              onChange={choose}
+              disabled={!preview}
+            />
           </div>
           <button
             className="outline icon"

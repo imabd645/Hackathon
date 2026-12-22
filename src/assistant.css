@@ -88,7 +88,8 @@ dialog.assistant[open] {
   flex-direction: column;
   gap: 16px;
 }
-.chat-intake label, .chat-fields .search-field {
+.chat-intake label,
+.chat-fields .search-field {
   font-size: 14px;
   font-weight: 550;
 }

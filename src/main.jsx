@@ -127,8 +127,13 @@ function Progress({ exercises, history, goLive, remove, review = false }) {
       ) : (
         <>
           <div className="filters">
-            <SearchSelect label="Filter by exercise" hideLabel value={filter} onChange={setFilter}
-              options={[[ "all","All exercises"], ...exerciseOptions(exercises)]}/>
+            <SearchSelect
+              label="Filter by exercise"
+              hideLabel
+              value={filter}
+              onChange={setFilter}
+              options={[["all", "All exercises"], ...exerciseOptions(exercises)]}
+            />
             {!review && (
               <button
                 className="outline"
@@ -446,8 +451,13 @@ function App({ state, setState, refresh }) {
               close()
             }}
           >
-            <SearchSelect label="Track" name="side" defaultValue={config.side} disabled={locked}
-              options={Object.entries(exercise.sides)}/>
+            <SearchSelect
+              label="Track"
+              name="side"
+              defaultValue={config.side}
+              disabled={locked}
+              options={Object.entries(exercise.sides)}
+            />
             {exercise.movement === "extension" && (
               <p>
                 Auto selects a visible leg during setup and keeps it for the session. Choose a leg to
@@ -460,10 +470,26 @@ function App({ state, setState, refresh }) {
                 tracking to that side.
               </p>
             )}
-            <SearchSelect label="Preferred camera" name="camera" defaultValue={camera.rear?"rear":"front"}
-              disabled={locked} options={[[ "front","Front camera or webcam"],["rear","Rear camera if available"]]}/>
-            <SearchSelect label="Detection model" name="model" defaultValue={config.model}
-              disabled={locked} options={[[ "full","Full · Detailed tracking"],["lite","Lite · Lower CPU use"]]}/>
+            <SearchSelect
+              label="Preferred camera"
+              name="camera"
+              defaultValue={camera.rear ? "rear" : "front"}
+              disabled={locked}
+              options={[
+                ["front", "Front camera or webcam"],
+                ["rear", "Rear camera if available"],
+              ]}
+            />
+            <SearchSelect
+              label="Detection model"
+              name="model"
+              defaultValue={config.model}
+              disabled={locked}
+              options={[
+                ["full", "Full · Detailed tracking"],
+                ["lite", "Lite · Lower CPU use"],
+              ]}
+            />
             <label>
               Repetition goal
               <input

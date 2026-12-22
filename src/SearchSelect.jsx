@@ -22,54 +22,81 @@ function placeMenu() {
 }
 
 export function SearchSelect({
-  label, hideLabel=false, options, value, defaultValue, onChange, disabled=false, name, id, className=""
+  label,
+  hideLabel = false,
+  options,
+  value,
+  defaultValue,
+  onChange,
+  disabled = false,
+  name,
+  id,
+  className = "",
 }) {
   const native = useRef(null)
   // The catalog is rebuilt on camera frames and polling. Only rebuild the
   // widget when the choices actually change, so an active search survives.
   const signature = JSON.stringify(options)
   useLayoutEffect(() => {
-    const node=native.current
+    const node = native.current
     // Tom Select reorders option nodes. Let it own them and keep the native
     // select for form submission and change events.
-    node.replaceChildren(...options.map(([key,text,detail])=>{
-      const option=new Option(text,key)
-      if(detail) option.dataset.detail=detail
-      return option
-    }))
-    node.value=value ?? defaultValue ?? options[0]?.[0] ?? ""
-    const picker=new TomSelect(node,{
-      plugins:["dropdown_input"],
-      allowEmptyOption:true,
-      onDelete:()=>false,
-      closeAfterSelect:true,
-      maxOptions:null,
-      searchField:["text","detail"],
-      placeholder:"Search…",
-      onDropdownOpen:placeMenu,
-      render:{
-        option(data,escape){
-          return '<div>'+escape(data.text)+(data.detail?'<small>'+escape(data.detail)+'</small>':'')+'</div>'
+    node.replaceChildren(
+      ...options.map(([key, text, detail]) => {
+        const option = new Option(text, key)
+        if (detail) option.dataset.detail = detail
+        return option
+      }),
+    )
+    node.value = value ?? defaultValue ?? options[0]?.[0] ?? ""
+    const picker = new TomSelect(node, {
+      plugins: ["dropdown_input"],
+      allowEmptyOption: true,
+      onDelete: () => false,
+      closeAfterSelect: true,
+      maxOptions: null,
+      refreshThrottle: 0,
+      searchField: ["text", "detail"],
+      placeholder: "Search…",
+      onDropdownOpen: placeMenu,
+      render: {
+        option(data, escape) {
+          return (
+            "<div>" +
+            escape(data.text) +
+            (data.detail ? "<small>" + escape(data.detail) + "</small>" : "") +
+            "</div>"
+          )
         },
-        no_results:()=>'<div class="no-results">No matches found</div>'
-      }
+        no_results: () => '<div class="no-results">No matches found</div>',
+      },
     })
-    picker.control.setAttribute("aria-label",label)
-    picker.control_input.setAttribute("aria-label","Search "+label)
-    picker.control_input.setAttribute("role","searchbox")
-    picker.control_input.setAttribute("aria-controls",picker.dropdown_content.id)
-    return ()=>picker.destroy()
-  },[signature,label,id,defaultValue])
+    picker.control.setAttribute("aria-label", label)
+    picker.control_input.setAttribute("aria-label", "Search " + label)
+    picker.control_input.setAttribute("role", "searchbox")
+    picker.control_input.setAttribute("aria-controls", picker.dropdown_content.id)
+    return () => picker.destroy()
+  }, [signature, label, id, defaultValue])
 
-  useLayoutEffect(()=>{
-    const picker=native.current.tomselect
-    if(value!==undefined && picker.getValue()!==String(value)) picker.setValue([String(value)],true)
-    if(picker.isDisabled!==disabled) disabled?picker.disable():picker.enable()
+  useLayoutEffect(() => {
+    const picker = native.current.tomselect
+    if (value !== undefined && picker.getValue() !== String(value))
+      picker.setValue([String(value)], true)
+    if (picker.isDisabled !== disabled) disabled ? picker.disable() : picker.enable()
     picker.control.setAttribute("aria-disabled", String(disabled))
-  },[value,disabled,signature,label,id,defaultValue])
+  }, [value, disabled, signature, label, id, defaultValue])
 
-  return <div className={"search-field "+className}>
-    {!hideLabel && <span>{label}</span>}
-    <select ref={native} name={name} id={id} hidden disabled={disabled} onChange={e=>onChange?.(e.target.value)}/>
-  </div>
+  return (
+    <div className={"search-field " + className}>
+      {!hideLabel && <span>{label}</span>}
+      <select
+        ref={native}
+        name={name}
+        id={id}
+        hidden
+        disabled={disabled}
+        onChange={(e) => onChange?.(e.target.value)}
+      />
+    </div>
+  )
 }

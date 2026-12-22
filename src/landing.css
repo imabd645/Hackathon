@@ -255,12 +255,12 @@
   color: #526376;
 }
 .sample-select {
-  margin-bottom:18px;
+  margin-bottom: 18px;
 }
 .sample-select.search-field .ts-control {
-  font-size:18px;
-  font-weight:640;
-  min-height:52px;
+  font-size: 18px;
+  font-weight: 640;
+  min-height: 52px;
 }
 .sample-guide button[aria-pressed] {
   width: 100%;

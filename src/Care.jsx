@@ -302,9 +302,21 @@ function Assign({ exercises, submit, busy, items }) {
         })
       }}
     >
-      <SearchSelect label="Exercise" value={exercise} options={options}
-        onChange={id=>{setExercise(id);setSide(Object.keys(exercises[id].sides)[0])}}/>
-      <SearchSelect label="Tracking side" value={side} options={Object.entries(ex.sides)} onChange={setSide}/>
+      <SearchSelect
+        label="Exercise"
+        value={exercise}
+        options={options}
+        onChange={(id) => {
+          setExercise(id)
+          setSide(Object.keys(exercises[id].sides)[0])
+        }}
+      />
+      <SearchSelect
+        label="Tracking side"
+        value={side}
+        options={Object.entries(ex.sides)}
+        onChange={setSide}
+      />
       <React.Fragment key={exercise + side + (current?.id || "new")}>
         <label>
           Rep goal
@@ -317,8 +329,15 @@ function Assign({ exercises, submit, busy, items }) {
             required
           />
         </label>
-        <SearchSelect name="kind" label="Plan type" defaultValue={current?.kind ?? "assigned"}
-          options={[[ "assigned","Assigned"],["suggested","Suggested"]]}/>
+        <SearchSelect
+          name="kind"
+          label="Plan type"
+          defaultValue={current?.kind ?? "assigned"}
+          options={[
+            ["assigned", "Assigned"],
+            ["suggested", "Suggested"],
+          ]}
+        />
         <label className="care-note">
           Patient instructions (optional)
           <input
@@ -480,9 +499,19 @@ function Completions({ user, patients, exercises, select }) {
           <p>Saved sessions that reached the rep goal, newest first. Times shown in {zone}.</p>
         </div>
         <div className="care-actions">
-          <SearchSelect label="Filter completions by patient" hideLabel value={connection}
-            onChange={id=>{setConnection(id);setPage(1)}}
-            options={[[ "","All patients"], ...patients.filter(p=>p.accepted).map(p=>[String(p.id),p.name,p.email])]}/>
+          <SearchSelect
+            label="Filter completions by patient"
+            hideLabel
+            value={connection}
+            onChange={(id) => {
+              setConnection(id)
+              setPage(1)
+            }}
+            options={[
+              ["", "All patients"],
+              ...patients.filter((p) => p.accepted).map((p) => [String(p.id), p.name, p.email]),
+            ]}
+          />
           <button className="outline" onClick={load}>
             <RefreshCw size={16} />
             Refresh

@@ -245,12 +245,12 @@ input:not([type="checkbox"]) {
   overflow: hidden;
 }
 .mini-figure {
-  z-index:2;
-  pointer-events:none;
-  position:absolute;
-  top:50%;
-  left:10px;
-  transform:translateY(-50%);
+  z-index: 2;
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
   height: 30px;
   width: 32px;
 }

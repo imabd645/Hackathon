@@ -85,9 +85,17 @@ function Explorer({ onStart }) {
             </span>
           </PreviewButton>
           <div className="sample-guide">
-            <SearchSelect label="Exercise" id="movement" className="sample-select"
-              value={id} options={exerciseOptions(exercises)}
-              onChange={value=>{select(value);setStep(1)}}/>
+            <SearchSelect
+              label="Exercise"
+              id="movement"
+              className="sample-select"
+              value={id}
+              options={exerciseOptions(exercises)}
+              onChange={(value) => {
+                select(value)
+                setStep(1)
+              }}
+            />
             {instructions(ex, ex.fixedSide || (ex.mode === "profile" ? "auto" : "left")).map(
               ([title, description], i) => (
                 <button key={i} aria-pressed={step === i} onClick={() => setStep(i)}>

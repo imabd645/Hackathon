@@ -190,7 +190,8 @@
   margin: 18px 0 10px;
   align-items: end;
 }
-.care label, .care .search-field {
+.care label,
+.care .search-field {
   display: grid;
   gap: 7px;
   font-size: 13px;
