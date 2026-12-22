@@ -6,6 +6,30 @@ A local webcam exercise demo. React captures frames and shows a mirrored view wi
 
 From PowerShell in `E:\Hackathon`, run `npm.cmd start` if the server is stopped. Open [Motive](http://127.0.0.1:8000). Sign up with your own display name, email and password. The first account on a new installation becomes the administrator. Create that account before giving anyone else access to the machine. All later accounts are members. There are no preset credentials.
 
+The public home page shows a sample pose overlay, a walkthrough, all nine illustrated exercise guides and FAQs. The preview does not request webcam access. Select **Get started** to register or **Log in** to return to your account. When signed in, select the Motive logo outside an active session to revisit the page.
+
+## Deploy with Docker Compose
+
+Use Docker with Linux containers and the Compose plugin. Run these commands in the directory containing `compose.yaml`. Both tracked model files in `models/` must be present.
+
+```sh
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail 50 motive
+```
+
+Open [Motive in Docker](http://localhost:8080). **Register the first administrator locally before giving anyone else access.** The first build downloads the Node and Python dependencies, builds React and checks that the non-root runtime can load both pose models. FastAPI serves the UI, API and tracking WebSocket on one port. The browser handles the webcam, so Docker needs no camera device mapping.
+
+- The container stores accounts, custom exercises and saved sessions in `/data/motive.sqlite3` on the named `motive-data` volume. A new volume starts empty. The build excludes your existing host database. Keep the same Compose project name when upgrading to reuse its volume.
+- Run `docker compose down` to stop the deployment. Run `docker compose up -d --build` to start or update it. Avoid `down -v` unless you intend to delete the stored data. Back up the volume before upgrades.
+- To change the host port, add `MOTIVE_PORT=8081` to a local `.env` beside `compose.yaml` and rerun Compose. The internal server port stays at 8000.
+
+### Optional HTTPS demo on another device
+
+The default binding accepts connections on the host machine only. For a shared demo, set `MOTIVE_PUBLIC_ORIGIN=https://demo.example.org` in `.env` using your actual HTTPS origin, then rerun Compose. Keep the loopback binding. Configure a TLS reverse proxy on the same host to forward the entire site to `http://127.0.0.1:8080`, preserve the original Host header including any non-default port, and support WebSocket upgrades for `/api/track/`. Serve Motive at the domain root. The setting does not provision a domain or TLS certificate.
+
+Remote browsers need HTTPS for webcam access. Frames travel to the hosted server during tracking. Limit access to demo participants and use demonstration data only. Anyone who can access the site can register a member account.
+
 ## Set up a fresh checkout
 
 Use Python 3.12 and Node.js 22.12+ or 24. These commands use a virtual environment without requiring PowerShell script activation.
@@ -69,7 +93,7 @@ The form score is the fraction of tracked frames passing the available checks, i
 
 ## Data and scope
 
-Keep the server on loopback. The WebSocket requires a signed-in local user. The browser sends one frame at a time to the local process, without audio. The app does not save images or videos.
+The WebSocket requires a signed-in user. The browser sends one frame at a time to the Motive server, without audio. The app processes frames in memory and does not save images or videos.
 
 The local SQLite database (`motive.sqlite3`, configurable with `MOTIVE_DB`) holds user profiles, Argon2 password hashes, login records, the shared custom exercise catalog and per-account session summaries. Login cookies expire after 12 hours. The Patient and Therapist views both show the signed-in user's history. Admin status grants exercise management only. The previous browser-only history remains untouched and is not assigned to any account.
 

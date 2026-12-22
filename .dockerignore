@@ -6,13 +6,17 @@
 !vite.config.js
 !requirements.txt
 !backend/
+backend/**
 !backend/*.py
 !models/
+models/**
 !models/*.task
 !public/
+public/**
 !public/motive.svg
 !public/raise.png
 !src/
+src/**
 !src/*.jsx
 !src/*.js
 !src/*.css

@@ -20,8 +20,12 @@ def public_origin(value):
         or url.query
         or url.fragment
     ):
-        raise ValueError("MOTIVE_PUBLIC_ORIGIN must be an HTTPS origin such as https://demo.example.org")
-    return f"https://{url.hostname}" + (f":{url.port}" if url.port not in (None, 443) else "")
+        raise ValueError(
+            "MOTIVE_PUBLIC_ORIGIN must be an HTTPS origin such as https://demo.example.org"
+        )
+    return f"https://{url.hostname}" + (
+        f":{url.port}" if url.port not in (None, 443) else ""
+    )
 
 
 PUBLIC_ORIGIN = public_origin(os.getenv("MOTIVE_PUBLIC_ORIGIN", ""))

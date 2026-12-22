@@ -323,7 +323,18 @@ function App({ state, setState, refresh }) {
     open("")
     setMessage("")
   }
-  if (page === "home") return <Landing onStart={(id) => choose(id || config.idExercise)} />
+  if (page === "home")
+    return (
+      <Landing
+        onStart={(id) => {
+          if (id) choose(id)
+          else {
+            setPage(0)
+            window.scrollTo(0, 0)
+          }
+        }}
+      />
+    )
   const links = user.admin ? [...tabs, adminTab] : tabs
   const initials = user.name
     .split(/\s+/)

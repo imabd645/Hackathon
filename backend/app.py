@@ -5,7 +5,6 @@ import logging
 from pathlib import Path
 from struct import Struct
 
-
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -26,9 +25,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Motive", lifespan=lifespan)
-app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS
-)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 app.include_router(accounts.router)
 
 
@@ -38,9 +35,9 @@ async def api_headers(request: Request, call_next):
         return await call_next(request)
     if request.method not in ("GET", "HEAD"):
         origin = request.headers.get("origin")
-        if (
-            origin and origin != expected_origin(request)
-        ) or request.headers.get("x-motive") != "1":
+        if (origin and origin != expected_origin(request)) or request.headers.get(
+            "x-motive"
+        ) != "1":
             return JSONResponse({"detail": "Request origin rejected."}, status_code=403)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
@@ -101,7 +98,8 @@ async def track(socket: WebSocket, exercise: str, side: str, model: str = "full"
     user = await run_in_threadpool(accounts.find_user, token)
     rule = await run_in_threadpool(accounts.lookup, exercise)
     if (
-        not origin or origin != expected_origin(socket)
+        not origin
+        or origin != expected_origin(socket)
         or not user
         or not rule
         or rule.get("archived")

@@ -73,7 +73,9 @@ with isolated_server() as url, sync_playwright() as pw:
     page.locator("#movement").select_option("extension")
     expect(page.locator(".sample-diagram")).to_contain_text("Side view")
     page.locator(".sample-guide button").first.click()
-    expect(page.locator(".sample-guide button").first).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".sample-guide button").first).to_have_attribute(
+        "aria-pressed", "true"
+    )
     page.locator("summary").first.click()
     expect(page.locator("details[open] p")).to_be_visible()
     assert not page.evaluate("window.requestedCamera")
