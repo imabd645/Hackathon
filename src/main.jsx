@@ -20,6 +20,7 @@ import {
   LogOut,
 } from "lucide-react"
 import { Session, Library } from "./Session"
+import { SearchSelect, exerciseOptions } from "./SearchSelect"
 import { useCamera } from "./useCamera"
 import { clock, sideLabel, buildCatalog, allExercises as standard } from "./exercises"
 import "./style.css"
@@ -126,18 +127,8 @@ function Progress({ exercises, history, goLive, remove, review = false }) {
       ) : (
         <>
           <div className="filters">
-            <select
-              aria-label="Filter by exercise"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="all">All exercises</option>
-              {Object.entries(exercises).map(([id, ex]) => (
-                <option key={id} value={id}>
-                  {ex.name}
-                </option>
-              ))}
-            </select>
+            <SearchSelect label="Filter by exercise" hideLabel value={filter} onChange={setFilter}
+              options={[[ "all","All exercises"], ...exerciseOptions(exercises)]}/>
             {!review && (
               <button
                 className="outline"
@@ -455,16 +446,8 @@ function App({ state, setState, refresh }) {
               close()
             }}
           >
-            <label>
-              Track
-              <select name="side" defaultValue={config.side} disabled={locked}>
-                {Object.entries(exercise.sides).map(([k, v]) => (
-                  <option value={k} key={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SearchSelect label="Track" name="side" defaultValue={config.side} disabled={locked}
+              options={Object.entries(exercise.sides)}/>
             {exercise.movement === "extension" && (
               <p>
                 Auto selects a visible leg during setup and keeps it for the session. Choose a leg to
@@ -477,20 +460,10 @@ function App({ state, setState, refresh }) {
                 tracking to that side.
               </p>
             )}
-            <label>
-              Preferred camera
-              <select name="camera" defaultValue={camera.rear ? "rear" : "front"} disabled={locked}>
-                <option value="front">Front camera or webcam</option>
-                <option value="rear">Rear camera if available</option>
-              </select>
-            </label>
-            <label>
-              Detection model
-              <select name="model" defaultValue={config.model} disabled={locked}>
-                <option value="full">Full · Detailed tracking</option>
-                <option value="lite">Lite · Lower CPU use</option>
-              </select>
-            </label>
+            <SearchSelect label="Preferred camera" name="camera" defaultValue={camera.rear?"rear":"front"}
+              disabled={locked} options={[[ "front","Front camera or webcam"],["rear","Rear camera if available"]]}/>
+            <SearchSelect label="Detection model" name="model" defaultValue={config.model}
+              disabled={locked} options={[[ "full","Full · Detailed tracking"],["lite","Lite · Lower CPU use"]]}/>
             <label>
               Repetition goal
               <input

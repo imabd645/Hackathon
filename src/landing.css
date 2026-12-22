@@ -249,29 +249,18 @@
   width: 100%;
   height: 275px;
 }
-.sample-guide label {
+.sample-select > span {
   font-size: 14px;
   font-weight: 630;
   color: #526376;
 }
 .sample-select {
-  position: relative;
-  margin: 8px 0 18px;
+  margin-bottom:18px;
 }
-.sample-select select {
-  appearance: none;
-  width: 100%;
-  font-size: 18px;
-  font-weight: 640;
-  padding-right: 42px;
-  min-height: 52px;
-  cursor: pointer;
-}
-.sample-select svg {
-  position: absolute;
-  right: 16px;
-  top: 16px;
-  pointer-events: none;
+.sample-select.search-field .ts-control {
+  font-size:18px;
+  font-weight:640;
+  min-height:52px;
 }
 .sample-guide button[aria-pressed] {
   width: 100%;

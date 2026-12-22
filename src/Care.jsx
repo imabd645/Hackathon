@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react"
 import { api } from "./Accounts"
+import { SearchSelect, exerciseOptions } from "./SearchSelect"
 import { PreviewButton } from "./ExercisePreview"
 import { Figure, buildCatalog, allExercises, clock, sideLabel } from "./exercises"
 import "./care.css"
@@ -281,7 +282,7 @@ function MyCare({ resource, choose, exercises }) {
 }
 
 function Assign({ exercises, submit, busy, items }) {
-  const options = Object.entries(exercises).filter(([, ex]) => !ex.archived)
+  const options = exerciseOptions(exercises).filter(([id]) => !exercises[id].archived)
   const [exercise, setExercise] = useState(options[0][0])
   const ex = exercises[exercise]
   const [side, setSide] = useState(Object.keys(ex.sides)[0])
@@ -301,32 +302,9 @@ function Assign({ exercises, submit, busy, items }) {
         })
       }}
     >
-      <label>
-        Exercise
-        <select
-          value={exercise}
-          onChange={(e) => {
-            setExercise(e.target.value)
-            setSide(Object.keys(exercises[e.target.value].sides)[0])
-          }}
-        >
-          {options.map(([id, item]) => (
-            <option key={id} value={id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Tracking side
-        <select value={side} onChange={(e) => setSide(e.target.value)}>
-          {Object.entries(ex.sides).map(([value, name]) => (
-            <option key={value} value={value}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SearchSelect label="Exercise" value={exercise} options={options}
+        onChange={id=>{setExercise(id);setSide(Object.keys(exercises[id].sides)[0])}}/>
+      <SearchSelect label="Tracking side" value={side} options={Object.entries(ex.sides)} onChange={setSide}/>
       <React.Fragment key={exercise + side + (current?.id || "new")}>
         <label>
           Rep goal
@@ -339,13 +317,8 @@ function Assign({ exercises, submit, busy, items }) {
             required
           />
         </label>
-        <label>
-          Plan type
-          <select name="kind" defaultValue={current?.kind ?? "assigned"}>
-            <option value="assigned">Assigned</option>
-            <option value="suggested">Suggested</option>
-          </select>
-        </label>
+        <SearchSelect name="kind" label="Plan type" defaultValue={current?.kind ?? "assigned"}
+          options={[[ "assigned","Assigned"],["suggested","Suggested"]]}/>
         <label className="care-note">
           Patient instructions (optional)
           <input
@@ -507,23 +480,9 @@ function Completions({ user, patients, exercises, select }) {
           <p>Saved sessions that reached the rep goal, newest first. Times shown in {zone}.</p>
         </div>
         <div className="care-actions">
-          <select
-            aria-label="Filter completions by patient"
-            value={connection}
-            onChange={(e) => {
-              setConnection(e.target.value)
-              setPage(1)
-            }}
-          >
-            <option value="">All patients</option>
-            {patients
-              .filter((p) => p.accepted)
-              .map((p) => (
-                <option value={p.id} key={p.id}>
-                  {p.name} · {p.email}
-                </option>
-              ))}
-          </select>
+          <SearchSelect label="Filter completions by patient" hideLabel value={connection}
+            onChange={id=>{setConnection(id);setPage(1)}}
+            options={[[ "","All patients"], ...patients.filter(p=>p.accepted).map(p=>[String(p.id),p.name,p.email])]}/>
           <button className="outline" onClick={load}>
             <RefreshCw size={16} />
             Refresh

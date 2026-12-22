@@ -1,9 +1,9 @@
+import { SearchSelect, exerciseOptions } from "./SearchSelect"
 import React, { useEffect, useState } from "react"
 import {
   ArrowRight,
   ArrowUp,
   ChartNoAxesCombined,
-  ChevronDown,
   CirclePlay,
   Play,
   ListChecks,
@@ -85,24 +85,9 @@ function Explorer({ onStart }) {
             </span>
           </PreviewButton>
           <div className="sample-guide">
-            <label htmlFor="movement">Exercise</label>
-            <div className="sample-select">
-              <select
-                id="movement"
-                value={id}
-                onChange={(e) => {
-                  select(e.target.value)
-                  setStep(1)
-                }}
-              >
-                {Object.entries(exercises).map(([key, exercise]) => (
-                  <option key={key} value={key}>
-                    {exercise.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={20} />
-            </div>
+            <SearchSelect label="Exercise" id="movement" className="sample-select"
+              value={id} options={exerciseOptions(exercises)}
+              onChange={value=>{select(value);setStep(1)}}/>
             {instructions(ex, ex.fixedSide || (ex.mode === "profile" ? "auto" : "left")).map(
               ([title, description], i) => (
                 <button key={i} aria-pressed={step === i} onClick={() => setStep(i)}>

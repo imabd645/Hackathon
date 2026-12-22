@@ -310,23 +310,11 @@
 .manage .notice {
   margin-bottom: 18px;
 }
-.select,
-.popup button,
 .library h2,
 .library p,
 .step p,
 .cue p {
   overflow-wrap: anywhere;
-}
-.select {
-  max-width: min(325px, 52vw);
-  text-align: left;
-}
-.popup {
-  width: min(310px, 75vw);
-}
-.popup button {
-  text-align: left;
 }
 .stats.preset strong {
   font-size: clamp(21px, 2vw, 27px);
@@ -428,9 +416,6 @@
   }
   .title-row:has(.picker) .tools {
     margin-left: auto;
-  }
-  .select {
-    max-width: 65vw;
   }
 }
 @media (max-width: 390px) {

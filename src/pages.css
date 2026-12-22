@@ -26,7 +26,8 @@ dialog::backdrop {
 .modal p {
   margin: 0 0 16px;
 }
-.modal label {
+.modal label,
+.modal .search-field {
   display: flex;
   gap: 9px;
   font-size: 14px;
@@ -85,11 +86,6 @@ form .primary,
 }
 .library-head {
   flex-wrap: wrap;
-}
-.popup {
-  max-height: min(53vh, 490px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .library,
 .totals {
@@ -178,8 +174,8 @@ form .primary,
   max-width: 350px;
   margin-bottom: 6px;
 }
-.filters select {
-  font-size: 14px;
+.filters .search-field {
+  width: min(270px, 100%);
 }
 .totals {
   grid-template-columns: repeat(4, 1fr);
@@ -431,10 +427,6 @@ td button:hover {
   .title-row:has(.picker) {
     flex-wrap: wrap;
   }
-  .popup {
-    right: 0;
-    min-width: min(250px, 74vw);
-  }
   .tools {
     max-width: 100%;
   }
@@ -492,13 +484,6 @@ td button:hover {
   .tools button {
     min-height: 39px;
     font-size: 13px;
-  }
-  .select {
-    padding: 0 10px;
-    gap: 6px;
-  }
-  .select svg:last-child {
-    margin-left: 0;
   }
   .steps {
     grid-template-columns: 1fr;
@@ -605,7 +590,6 @@ td button:hover {
   .totals strong {
     font-size: 26px;
   }
-  .filters select,
   .filters button,
   .switcher button {
     padding: 0 10px;
@@ -620,11 +604,6 @@ td button:hover {
 @media (max-width: 510px) {
   .mini-figure {
     display: none;
-  }
-  .tools .select {
-    font-size: 12px;
-    padding: 0 8px;
-    gap: 5px;
   }
   .title-row {
     gap: 5px;

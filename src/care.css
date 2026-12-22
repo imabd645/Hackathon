@@ -30,7 +30,7 @@
     font-size: 10.5px;
   }
 }
-.completion-feed .care-actions select {
+.completion-feed .care-actions .search-field {
   width: min(260px, 100%);
   flex: 1 1 150px;
 }
@@ -190,7 +190,7 @@
   margin: 18px 0 10px;
   align-items: end;
 }
-.care label {
+.care label, .care .search-field {
   display: grid;
   gap: 7px;
   font-size: 13px;
@@ -201,8 +201,7 @@
   flex: 1 1 250px;
   max-width: 460px;
 }
-.care input,
-.care select {
+.care input {
   width: 100%;
   min-width: 0;
   height: 42px;
@@ -271,9 +270,6 @@
   color: #33495f;
   margin-top: 6px;
 }
-.care .filters select {
-  max-width: 320px;
-}
 @media (max-width: 850px) {
   .plan-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -307,8 +303,5 @@
   }
   .care .care-actions {
     gap: 6px;
-  }
-  .care .filters select {
-    max-width: 100%;
   }
 }

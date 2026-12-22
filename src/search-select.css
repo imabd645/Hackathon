@@ -1,0 +1,147 @@
+.search-field {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  --ts-pr-min: 34px;
+}
+.search-field .ts-wrapper {
+  min-width: 0;
+}
+.search-field .ts-control {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid #cbd8df;
+  border-radius: 11px;
+  background: white;
+  color: #172333;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.search-field .ts-control::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg);
+  position: absolute;
+  top: calc(50% - 6px);
+  right: 15px;
+}
+.search-field .ts-control .item {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-field .disabled {
+  opacity: 0.62;
+}
+.search-field .focus .ts-control,
+.search-field .ts-control:focus-visible {
+  outline: 2px solid #b1eee3;
+  border-color: var(--teal);
+}
+.search-field .ts-dropdown {
+  z-index: 20;
+  margin: 6px 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 12px 32px #142d421f;
+  padding: 6px;
+  overflow: hidden;
+  color: #172333;
+  font-size: 14px;
+  font-weight: 500;
+}
+.search-field .opens-up .ts-dropdown {
+  bottom: 100%;
+  top: auto;
+}
+.search-field .ts-dropdown-content {
+  overscroll-behavior: contain;
+}
+.search-field .ts-dropdown .option,
+.search-field .no-results {
+  border-radius: 8px;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.search-field .ts-dropdown small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.search-field .ts-dropdown .selected {
+  color: var(--dark);
+  font-weight: 650;
+}
+.search-field .ts-dropdown .active {
+  background: var(--mint);
+  color: var(--dark);
+}
+.search-field .ts-dropdown [data-selectable] .highlight {
+  color: var(--dark);
+  background: #b2f0df;
+}
+.search-field .ts-dropdown .dropdown-input-wrap input.dropdown-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  height: 38px;
+  margin: 0 0 5px;
+  padding: 0 10px;
+  font: inherit;
+  background: #f6fafb;
+  border: 1px solid #cbd8df;
+  border-radius: 8px;
+  outline: none;
+}
+.search-field .ts-dropdown .dropdown-input:focus {
+  box-shadow: inset 0 0 0 1px var(--teal);
+}
+.picker .search-field {
+  width: min(295px, 52vw);
+}
+.picker .ts-wrapper .ts-control {
+  padding-left: 52px;
+  min-height: 46px;
+  font-weight: 570;
+}
+.picker .ts-dropdown {
+  left: auto;
+  right: 0;
+  min-width: min(285px, 78vw);
+}
+.care .search-field .ts-control {
+  min-height: 42px;
+}
+@media (max-width: 720px) {
+  .search-field .ts-dropdown .dropdown-input-wrap input.dropdown-input {
+    font-size: 16px;
+  }
+  .picker .ts-wrapper .ts-control {
+    min-height: 40px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 510px) {
+  .picker .ts-wrapper .ts-control {
+    padding-left: 9px;
+    min-height: 36px;
+    font-size: 12px;
+  }
+  .picker .search-field {
+    width: 63vw;
+  }
+  .chat-fields .search-field .ts-control {
+    padding-left: 8px;
+    font-size: 13px;
+  }
+}

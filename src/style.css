@@ -225,21 +225,12 @@ input:not([type="checkbox"]) {
 }
 .outline:hover:enabled,
 .icon:hover:not(.glass),
-.popup button:hover,
 .switcher button:hover {
   background: #eef6f6;
 }
 .outline.icon {
   width: 46px;
   padding: 0;
-}
-.select {
-  padding: 0 14px 0 12px;
-  gap: 10px;
-  font-size: 14.5px;
-}
-.select svg:last-child {
-  margin-left: 8px;
 }
 .picker {
   position: relative;
@@ -253,8 +244,13 @@ input:not([type="checkbox"]) {
   place-items: center;
   overflow: hidden;
 }
-.mini-figure,
-.popup .figure {
+.mini-figure {
+  z-index:2;
+  pointer-events:none;
+  position:absolute;
+  top:50%;
+  left:10px;
+  transform:translateY(-50%);
   height: 30px;
   width: 32px;
 }
@@ -262,31 +258,6 @@ input:not([type="checkbox"]) {
   width: 31px;
   align-self: end;
   margin-bottom: -3px;
-}
-.select .mini-figure svg {
-  margin-left: 0;
-}
-.popup {
-  position: absolute;
-  z-index: 5;
-  right: 0;
-  margin-top: 7px;
-  background: white;
-  min-width: 245px;
-  border-radius: 14px;
-  box-shadow: 0 10px 38px #1929381c;
-  padding: 6px;
-  border: 1px solid var(--line);
-}
-.popup button {
-  width: 100%;
-  justify-content: flex-start;
-  padding: 8px 11px;
-  border-radius: 9px;
-}
-.popup button svg:last-child:not(.figure) {
-  margin-left: auto;
-  color: var(--teal);
 }
 .card {
   border: 1px solid var(--line);

@@ -1,8 +1,8 @@
-﻿import React, { useState, useEffect, useRef } from "react"
+﻿import React, { useState, useEffect } from "react"
+import { SearchSelect, exerciseOptions } from "./SearchSelect"
 import {
   Activity,
   ChevronDown,
-  Check,
   CircleAlert,
   CircleHelp,
   SlidersHorizontal,
@@ -258,8 +258,6 @@ export function Session({ exercises, camera, video, config, choose, open, overla
   const { idExercise: id, side, goal } = config
   const [expanded, setExpanded] = useState(false)
   const [guide, setGuide] = useState(true)
-  const [menu, setMenu] = useState(false)
-  const picker = useRef()
   const preview = mode === "preview",
     paused = mode === "paused",
     loading = mode === "loading"
@@ -280,21 +278,11 @@ export function Session({ exercises, camera, video, config, choose, open, overla
   const values = Object.values(data.angles)
   const angle = values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null
   useEffect(() => {
-    const close = (e) => {
-      if (!picker.current?.contains(e.target)) setMenu(false)
-    }
     const esc = (e) => {
-      if (e.key === "Escape") {
-        setExpanded(false)
-        setMenu(false)
-      }
+      if (e.key === "Escape") setExpanded(false)
     }
-    document.addEventListener("pointerdown", close)
     document.addEventListener("keydown", esc)
-    return () => {
-      document.removeEventListener("pointerdown", close)
-      document.removeEventListener("keydown", esc)
-    }
+    return () => document.removeEventListener("keydown", esc)
   }, [])
   useEffect(() => {
     if (preview) setExpanded(false)
@@ -304,36 +292,10 @@ export function Session({ exercises, camera, video, config, choose, open, overla
       <div className="title-row">
         <h1>Live session</h1>
         <div className="tools">
-          <div className="picker" ref={picker}>
-            <button
-              className="outline select"
-              aria-expanded={menu}
-              disabled={!preview}
-              onClick={() => setMenu(!menu)}
-            >
-              <span className="mini-figure">
-                <Figure id={movement} />
-              </span>
-              {exercise.name}
-              <ChevronDown size={17} />
-            </button>
-            {menu && (
-              <div className="popup">
-                {Object.entries(exercises).map(([key, ex]) => (
-                  <button
-                    key={key}
-                    onClick={() => {
-                      choose(key)
-                      setMenu(false)
-                    }}
-                  >
-                    <Figure id={ex.movement} />
-                    {ex.name}
-                    {id === key && <Check size={17} />}
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="picker">
+            <span className="mini-figure" aria-hidden="true"><Figure id={movement} side={exercise.fixedSide}/></span>
+            <SearchSelect label="Live exercise" hideLabel className="select" options={exerciseOptions(exercises)}
+              value={id} onChange={choose} disabled={!preview}/>
           </div>
           <button
             className="outline icon"

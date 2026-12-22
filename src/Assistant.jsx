@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { ArrowRight, MessagesSquare, Play, RotateCcw, Send, X, Settings2 } from "lucide-react"
 import { api } from "./Accounts"
+import { SearchSelect } from "./SearchSelect"
 import { exercises, Figure } from "./exercises"
 import { PreviewButton } from "./ExercisePreview"
 import "./assistant.css"
@@ -37,24 +38,10 @@ function Intake({ configured, paid, profile, save, busy, cancel, forget }) {
           : "Hi! What’s your age range and gender? You can skip both."}
       </div>
       <div className="chat-fields">
-        <label>
-          Age range
-          <select name="age" defaultValue={profile?.age}>
-            <option value="">Skip</option>
-            {["18–24", "25–34", "35–44", "45–54", "55–64", "65+"].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Gender
-          <select name="gender" defaultValue={profile?.gender}>
-            <option value="">Skip</option>
-            {["Woman", "Man", "Nonbinary", "Another gender"].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </label>
+        <SearchSelect name="age" label="Age range" defaultValue={profile?.age}
+          options={[[ "","Skip"], ...["18–24","25–34","35–44","45–54","55–64","65+"].map(v=>[v,v])]}/>
+        <SearchSelect name="gender" label="Gender" defaultValue={profile?.gender}
+          options={[[ "","Skip"], ...["Woman","Man","Nonbinary","Another gender"].map(v=>[v,v])]}/>
       </div>
       <p>
         Motive saves these choices to your account and reuses them for each message. You can change or

@@ -88,7 +88,7 @@ dialog.assistant[open] {
   flex-direction: column;
   gap: 16px;
 }
-.chat-intake label {
+.chat-intake label, .chat-fields .search-field {
   font-size: 14px;
   font-weight: 550;
 }
@@ -96,14 +96,6 @@ dialog.assistant[open] {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-}
-.chat-fields select {
-  width: 100%;
-  border: 1px solid #cedade;
-  border-radius: 10px;
-  background: white;
-  padding: 10px;
-  margin-top: 7px;
 }
 .chat-check {
   display: flex;
@@ -247,9 +239,6 @@ dialog.assistant[open] {
   }
   .chat-suggestion .figure {
     display: none;
-  }
-  .chat-fields select {
-    padding: 9px 5px;
   }
   .chat-actions {
     gap: 9px;
