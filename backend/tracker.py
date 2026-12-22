@@ -10,6 +10,11 @@ CATALOG = json.loads(
     )
 )
 
+# Keep the original movement ID for saved workouts and existing custom rules.
+for base in list(CATALOG.values()):
+    for key, variant in base.pop("variants", {}).items():
+        CATALOG[key] = {**base, **variant}
+
 SIDES = ("left", "right")
 HOLD_MS = 100
 ERROR_MS = 150
@@ -60,10 +65,12 @@ def body_scale(points):
 
 
 def supports_side(exercise, side):
+    if fixed := CATALOG[exercise].get("fixedSide"):
+        return side == fixed
     return (
         side in SIDES
         or (side == "both" and CATALOG[exercise]["mode"] == "arms")
-        or (side == "auto" and exercise == "squat")
+        or (side == "auto" and CATALOG[exercise]["mode"] == "profile")
     )
 
 
@@ -105,7 +112,7 @@ def lower_measurement(exercise, side, pose):
     flexion = angle(thigh, shin)
     tilt = angle((0, 10), vector(leg["shoulder"], leg["hip"]))
     issue = None
-    if exercise == "legraise":
+    if CATALOG[exercise]["mode"] == "legs":
         value = angle((0, 10), thigh)
         if sign * thigh[0] < -0.15 * hypot(*thigh):
             issue = f"Lift your {side} leg outward, away from your other leg."
@@ -250,7 +257,10 @@ class Tracker:
         return dict(
             reps=self.reps,
             angles=angles or {},
-            trackedSide=self.side if self.mode == "profile" and angles else None,
+            trackedSide=self.side
+            if self.mode == "profile"
+            and (angles or (self.exercise == "extension" and self.started))
+            else None,
             pose=self.pose if angles else {},
             feedback=message,
             started=self.started,
@@ -273,9 +283,9 @@ class Tracker:
         )
         if hint:
             return self.result(hint, warning=True)
-        if self.auto_side:
+        if self.auto_side and not (self.exercise == "extension" and self.started):
             return self.result(
-                "Stand side-on. Keep one full side visible from shoulder to ankle.",
+                "Turn side-on. Keep one full side visible from shoulder to ankle.",
                 warning=True,
             )
         if missing:
@@ -288,7 +298,7 @@ class Tracker:
         joints = ", ".join(self.required[:-1]) + " and " + self.required[-1]
         return self.result(f"Keep your {joints} in view.", warning=True)
 
-    def select_squat_side(self, pose, confidence):
+    def select_profile_side(self, pose, confidence):
         """Use a complete leg chain. Never splice opposite knees and ankles."""
         candidates = {}
         for side, leg in pose.items():
@@ -304,10 +314,16 @@ class Tracker:
             candidates[side] = min(scores.get(j, 1.0) for j in self.required)
         if not candidates:
             return False
+        # A seated extension is unilateral. Lock the chosen side after setup
+        # even across a pause or a tracking dropout.
+        if self.exercise == "extension" and self.started:
+            return self.side in candidates
         # Prefer the current leg even when visibility scores trade places.
         if self.pose and self.side in candidates:
             return True
         selected = max(candidates, key=candidates.get)
+        if self.exercise == "extension" and selected != self.side:
+            self.reset_motion()
         if self.pose and selected != self.side:
             previous, replacement = self.pose[self.side], pose[selected]
             scale = body_scale(previous)
@@ -426,7 +442,7 @@ class Tracker:
                 now,
                 hint="Turn sideways to the camera so your shoulders and hips line up.",
             )
-        if self.auto_side and not self.select_squat_side(pose, confidence or {}):
+        if self.auto_side and not self.select_profile_side(pose, confidence or {}):
             return self.lost(now)
         detected = pose
         pose = self.select_pose(detected)

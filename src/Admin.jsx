@@ -9,11 +9,11 @@ import {
   Activity,
   Copy,
 } from "lucide-react"
-import { exercises, Figure } from "./exercises"
+import { exercises, allExercises, Figure } from "./exercises"
 import { api } from "./Accounts"
 
 function initial(movement) {
-  const base = exercises[movement]
+  const base = allExercises[movement]
   return {
     movement,
     name: "",
@@ -65,7 +65,7 @@ export function Admin({ custom, user, update, choose }) {
     }
   }
   if (draft) {
-    const base = exercises[draft.movement]
+    const base = allExercises[draft.movement]
     function change(data) {
       setDraft({ ...draft, ...data })
     }
@@ -268,7 +268,7 @@ export function Admin({ custom, user, update, choose }) {
             <div>
               <h3>{item.name}</h3>
               <p>
-                {exercises[item.movement].name} · {item.low}–{item.high}° · {item.goal} reps
+                {allExercises[item.movement].name} · {item.low}–{item.high}° · {item.goal} reps
               </p>
             </div>
             <div className="manage-tools">

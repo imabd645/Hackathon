@@ -114,7 +114,7 @@ async def track(socket: WebSocket, exercise: str, side: str, model: str = "full"
     checked = time.monotonic()
     camera = None
     try:
-        camera = await run_in_threadpool(CameraPose, model)
+        camera = await run_in_threadpool(CameraPose, model, profile=rule["mode"] == "profile")
         await socket.send_json({"ready": True, "model": camera.model})
         while True:
             frame = await socket.receive_bytes()

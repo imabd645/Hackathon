@@ -104,6 +104,21 @@ class ExerciseTest(unittest.TestCase):
             del f["left"][t.required[-1]]
             self.assertFalse(t.update(f, 0)["angles"])
 
+    def test_separate_leg_raise_choices(self):
+        for side, other in (("left", "right"), ("right", "left")):
+            key = "legraise-" + side
+            with self.assertRaises(ValueError):
+                Tracker(key, other)
+            tracker = Tracker(key, side)
+            for i, a in enumerate(CYCLES["legraise"] * 2):
+                both = {**frame("legraise", a, other), **frame("legraise", 0, side)}
+                result = tracker.update(both, i * 75)
+            self.assertEqual(result["reps"], 0)
+            for j, a in enumerate(CYCLES["legraise"] * 2):
+                result = tracker.update(frame("legraise", a, side), (i + 1 + j) * 75)
+            self.assertEqual(result["reps"], 2)
+            self.assertEqual(set(result["angles"]), {side})
+
     def test_supported_sides(self):
         for ex, rule in CATALOG.items():
             if rule["mode"] != "arms":

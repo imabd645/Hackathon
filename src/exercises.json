@@ -103,6 +103,10 @@
   },
   "legraise": {
     "name": "Side leg raise",
+    "variants": {
+      "legraise-left": { "name": "Left side leg raise", "fixedSide": "left" },
+      "legraise-right": { "name": "Right side leg raise", "fixedSide": "right" }
+    },
     "group": "Legs",
     "mode": "legs",
     "metric": "Leg angle",

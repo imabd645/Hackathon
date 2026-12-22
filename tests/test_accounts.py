@@ -88,20 +88,47 @@ class AccountTest(TestCase):
             403,
         )
 
-    def test_automatic_tracking_only_for_squats(self):
+    def test_profile_and_fixed_side_tracking(self):
         self.signup(OWNER)
         workout = dict(
-            id=202, idExercise="squat", side="auto", model="full", reps=2,
-            goal=5, form=90, seconds=9, samples=50, peak=57,
+            id=202,
+            idExercise="squat",
+            side="auto",
+            model="full",
+            reps=2,
+            goal=5,
+            form=90,
+            seconds=9,
+            samples=50,
+            peak=57,
         )
-        self.assertEqual(self.client.post("/api/workouts",json=workout).status_code,200)
+        self.assertEqual(
+            self.client.post("/api/workouts", json=workout).status_code, 200
+        )
         self.assertEqual(self.state()["history"], [workout])
-        for movement in ("extension","lateral"):
-            bad = {**workout,"idExercise":movement}
-            self.assertEqual(self.client.post("/api/workouts",json=bad).status_code,422)
+        for i, (movement, side) in enumerate(
+            [
+                ("extension", "auto"),
+                ("legraise-left", "left"),
+                ("legraise-right", "right"),
+                ("legraise", "left"),
+            ]
+        ):
+            valid = {**workout, "id": 203 + i, "idExercise": movement, "side": side}
+            self.assertEqual(
+                self.client.post("/api/workouts", json=valid).status_code, 200
+            )
+        wrong = {**workout, "idExercise": "legraise-right", "side": "left"}
+        self.assertEqual(self.client.post("/api/workouts", json=wrong).status_code, 422)
+        for movement in ("legraise-left", "legraise-right", "lateral"):
+            bad = {**workout, "idExercise": movement}
+            self.assertEqual(
+                self.client.post("/api/workouts", json=bad).status_code, 422
+            )
             with self.assertRaises(WebSocketDisconnect):
                 with self.client.websocket_connect(
-                    f"/api/track/{movement}/auto",headers={"origin":"http://127.0.0.1"}
+                    f"/api/track/{movement}/auto",
+                    headers={"origin": "http://127.0.0.1"},
                 ):
                     self.fail("auto was accepted outside a squat")
 

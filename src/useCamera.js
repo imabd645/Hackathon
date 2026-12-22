@@ -89,6 +89,10 @@ export function useCamera(video, onFinish) {
       const { reps, form, peak, samples } = session.last
       onFinish({
         ...session.config,
+        side:
+          session.movement === "extension"
+            ? session.last.trackedSide || session.config.side
+            : session.config.side,
         id: Date.now(),
         reps,
         form,
@@ -131,9 +135,9 @@ export function useCamera(video, onFinish) {
     setMode(s.paused ? "paused" : "live")
   }
 
-  async function start(config) {
+  async function start(config, movement) {
     if (current.current) return
-    const s = { config, elapsed: 0, number: 0, generation: 0 }
+    const s = { config, movement, elapsed: 0, number: 0, generation: 0 }
     current.current = s
     stopSpeech()
     setMode("loading")

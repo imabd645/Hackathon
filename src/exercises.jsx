@@ -1,9 +1,17 @@
 import React from "react"
-import catalog from "./exercises.json"
+import source from "./exercises.json"
+
+// The shared base stays available for old sessions and custom exercises.
+const catalog = { ...source }
+for (const [key, base] of Object.entries(source)) {
+  if (!base.variants) continue
+  catalog[key] = { ...base, archived: true }
+  for (const [id, variant] of Object.entries(base.variants)) catalog[id] = { ...base, ...variant }
+}
 
 const arms = { both: "Both arms", left: "Left arm", right: "Right arm" }
 const legs = { left: "Left leg", right: "Right leg" }
-const squatSides = { auto: "Auto · visible leg", ...legs }
+const profileSides = { auto: "Auto · visible leg", ...legs }
 const directions = { left: "Left side", right: "Right side" }
 // Keep custom targets inside the illustrated joint's range of motion.
 function illustrationAngle(ex, id) {
@@ -22,9 +30,10 @@ export const buildCatalog = (items) =>
         movement: ex.movement || id,
         illustrationAngle: illustrationAngle(ex, id),
         range: ex.low + "–" + ex.high + "°",
-        sides:
-          (ex.movement || id) === "squat"
-            ? squatSides
+        sides: ex.fixedSide
+          ? { [ex.fixedSide]: legs[ex.fixedSide] }
+          : ex.mode === "profile"
+            ? profileSides
             : ex.mode === "arms"
               ? arms
               : ex.mode === "torso"
@@ -34,7 +43,10 @@ export const buildCatalog = (items) =>
       },
     ]),
   )
-export const exercises = buildCatalog(catalog)
+export const allExercises = buildCatalog(catalog)
+export const exercises = Object.fromEntries(
+  Object.entries(allExercises).filter(([, ex]) => !ex.archived),
+)
 export const groups = ["All", ...new Set(Object.values(exercises).map((ex) => ex.group))]
 export function sideLabel(session, exercises) {
   return exercises[session.idExercise].sides[session.side]
@@ -43,7 +55,7 @@ export function instructions(ex, side) {
   return ex.steps.map(([title, desc]) => [
     title,
     side === "auto"
-      ? desc.replaceAll("your {side} side", "either side").replaceAll("{side}", "visible")
+      ? desc.replaceAll(/(?:your )?\{side\} side/g, "either side").replaceAll("{side}", "visible")
       : desc.replaceAll("{side}", side),
   ])
 }
@@ -161,12 +173,12 @@ function armPosition(id, progress, target) {
 export function Figure({
   id,
   step = 1,
-  side = exercises[id].mode === "arms" ? "both" : "left",
+  side = allExercises[id].fixedSide || (allExercises[id].mode === "arms" ? "both" : "left"),
   overlay = false,
   progress = step === 1 ? 1 : 0,
-  target = exercises[id].angle,
+  target = allExercises[id].angle,
 }) {
-  const { mode } = exercises[id]
+  const { mode } = allExercises[id]
   if (mode === "profile") return <Profile {...{ id, progress, target, side, overlay }} />
   const top = id === "overhead" || id === "press" || (id === "lateral" && target > 125)
   const leg = mode === "legs"

@@ -79,7 +79,7 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(page.locator(".sample-diagram")).to_contain_text("Side view")
     click("Preview Seated knee extension")
     demo = page.locator(".motion-dialog")
-    expect(demo).to_contain_text("Side view · Left leg")
+    expect(demo).to_contain_text("Side view · Auto")
     expect(demo.locator("[aria-current=step]")).to_contain_text(
         "Extend your knee", timeout=4500
     )
@@ -224,9 +224,26 @@ with isolated_server() as url, sync_playwright() as pw:
     click("Delete session")
     expect(page.locator("main")).to_contain_text("No sessions")
     click("Exercises")
-    expect(page.locator("article")).to_have_count(9)
+    expect(page.locator("article")).to_have_count(10)
     click("Legs")
-    expect(page.locator("article")).to_have_count(3)
+    expect(page.locator("article")).to_have_count(4)
+    for leg in ("Left", "Right"):
+        title = leg + " side leg raise"
+        click("Preview " + title)
+        expect(demo).to_contain_text("Front view · " + leg + " leg")
+        click("Close preview")
+        page.locator("article").filter(has_text=title).get_by_role(
+            "button", name="Select exercise"
+        ).click()
+        expect(page.locator(".guide")).to_contain_text(
+            "straight " + leg.lower() + " leg"
+        )
+        click("Session settings")
+        expect(page.locator("[name=side] option")).to_have_count(1)
+        expect(page.locator("[name=side]")).to_have_value(leg.lower())
+        click("Apply settings")
+        click("Exercises")
+        click("Legs")
     page.locator("article").filter(has_text="Mini squat").get_by_role(
         "button", name="Select exercise"
     ).click()
@@ -249,6 +266,7 @@ with isolated_server() as url, sync_playwright() as pw:
         "button", name="Select exercise"
     ).click()
     expect(page.locator(".stats")).to_contain_text("Knee angle")
+    expect(page.locator(".guide")).to_contain_text("either side facing the camera")
     click("Session settings")
     page.locator("[name=side]").select_option("right")
     click("Apply settings")

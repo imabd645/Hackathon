@@ -103,7 +103,7 @@ function Explorer({ onStart }) {
               </select>
               <ChevronDown size={20} />
             </div>
-            {instructions(ex, ex.movement === "squat" ? "auto" : "left").map(
+            {instructions(ex, ex.fixedSide || (ex.mode === "profile" ? "auto" : "left")).map(
               ([title, description], i) => (
                 <button key={i} aria-pressed={step === i} onClick={() => setStep(i)}>
                   <span>{i + 1}</span>

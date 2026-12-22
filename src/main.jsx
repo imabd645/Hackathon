@@ -20,7 +20,7 @@ import {
 } from "lucide-react"
 import { Session, Library } from "./Session"
 import { useCamera } from "./useCamera"
-import { clock, sideLabel, buildCatalog, exercises as standard } from "./exercises"
+import { clock, sideLabel, buildCatalog, allExercises as standard } from "./exercises"
 import "./style.css"
 import "./pages.css"
 import { Accounts, api } from "./Accounts"
@@ -315,7 +315,7 @@ function App({ state, setState, refresh }) {
     const side =
       !next.sides[config.side] ||
       (exercise.mode === "arms") !== (next.mode === "arms") ||
-      (next.movement === "squat" && exercise.movement !== "squat")
+      (next.mode === "profile" && exercise.movement !== next.movement)
         ? Object.keys(next.sides)[0]
         : config.side
     setConfig({ ...config, idExercise, side, goal: next.goal || (exercise.goal ? 10 : config.goal) })
@@ -443,6 +443,12 @@ function App({ state, setState, refresh }) {
                 ))}
               </select>
             </label>
+            {exercise.movement === "extension" && (
+              <p>
+                Auto selects a visible leg during setup and keeps it for the session. Choose a leg to
+                track a specific side.
+              </p>
+            )}
             {exercise.movement === "squat" && (
               <p>
                 Auto follows a visible leg from either side. Select Left leg or Right leg to lock

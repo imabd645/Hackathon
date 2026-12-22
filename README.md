@@ -6,7 +6,7 @@ A local webcam exercise demo. React captures frames and shows a mirrored view wi
 
 From PowerShell in `E:\Hackathon`, run `npm.cmd start` if the server is stopped. Open [Motive](http://127.0.0.1:8000). Sign up with your own display name, email and password. The first account on a new installation becomes the administrator. Create that account before giving anyone else access to the machine. All later accounts are members. There are no preset credentials.
 
-The public home page shows a sample pose overlay, a walkthrough, all nine illustrated exercise guides and FAQs. The preview does not request webcam access. Select **Get started** to register or **Log in** to return to your account. When signed in, select the Motive logo outside an active session to revisit the page.
+The public home page shows a sample pose overlay, a walkthrough, all ten illustrated exercise guides and FAQs. The preview does not request webcam access. Select **Get started** to register or **Log in** to return to your account. When signed in, select the Motive logo outside an active session to revisit the page.
 
 ## Deploy with Docker Compose
 
@@ -55,7 +55,7 @@ For frontend development, leave that backend running, then run `npm.cmd run dev`
 ## Accounts and custom exercises
 
 - Use the profile button to update your name or log out. The app accepts local email/password accounts without email delivery, verification or password recovery.
-- As administrator, open **Admin → New exercise**. Select one of the nine illustrated movements. Choose a unique name, minimum and maximum target angles, a repetition goal and three instruction lines. The movement determines which joints are tracked, the starting threshold, the camera view and form checks. Adjust the instructions to match your chosen angles.
+- As administrator, open **Admin → New exercise**. Select one of the ten illustrated exercises. Choose a unique name, minimum and maximum target angles, a repetition goal and three instruction lines. The movement determines which joints are tracked, the starting threshold, the camera view and form checks. Adjust the instructions to match your chosen angles.
 - Select **Add exercise** to publish it to this installation. Use **Exercises → Custom** to find it. The selected movement remains the basis of the tracking algorithm and illustration. The app does not train a new pose model.
 - Copy an exercise to create a variation. Archive one to hide it from the live picker and library while retaining saved results. Restore it from **Admin → Archived**. If another browser already has the library open, return to the tab or refresh it to load updates.
 
@@ -69,7 +69,7 @@ For frontend development, leave that backend running, then run `npm.cmd run dev`
 
 ### Camera check, audio and missed reps
 
-- **Camera setup** runs automatically after Start webcam. Follow the camera view shown for the selected movement. The tracker looks for the required joints and a valid starting position. The timer starts when the tracker confirms that position. Camera ready indicates that the required points are visible and tracking has started. The view label is guidance, not an automated test of camera orientation.
+- **Camera setup** runs automatically after Start webcam. Follow the camera view shown for the selected movement. The tracker looks for the required joints and a valid starting position. The timer starts when the tracker confirms that position. Camera ready indicates that the required points are visible and tracking has started. Side-view exercises flag an obvious front view when both shoulders and hips are visible. This check cannot confirm the exact camera angle.
 - **Spoken rep counts** is off by default. Enable the switch to hear a confirmation and the number of each completed rep, including the last one. Motive uses the browser's available speech synthesis voices. It does not use a microphone.
 - **Why didn’t that rep count?** shows the current phase and the exercise's target and return angles. The last interrupted attempt stays visible until the next successful rep. The tracker can identify a short movement, a brief endpoint, an incomplete return, form issues, tracking gaps or a pause. Small adjustments near the start are ignored. An undetected movement cannot always be explained.
 
@@ -77,9 +77,11 @@ For frontend development, leave that backend running, then run `npm.cmd run dev`
 
 Select **Exercise preview** or click the picture before starting the webcam to watch a looping demonstration. The exercise library and public home page also have playable previews. Pause, drag the timeline, select a step or switch to half speed to review the motion. With reduced motion enabled, press Play to start. Previews use the selected side and exercise instructions without starting a camera session. If a custom range exceeds what the figure can illustrate, the player labels the standard movement example.
 
-Open **Exercises** to filter the nine movements by shoulders, arms, core or legs. The sliders button selects the side and goal. Upper-body exercises support either arm or both. Side bends track one direction. Leg exercises track one leg at a time. Side bends and leg exercises initially select the left side when switching from arm exercises.
+Open **Exercises** to filter ten exercises by shoulders, arms, core or legs. The sliders button selects the side and goal. Upper-body exercises support either arm or both. Side bends track one direction. **Left side leg raise** and **Right side leg raise** each track only the named leg. Older sessions under Side leg raise retain their original side.
 
-Face the camera for all exercises except mini squats and seated knee extensions. For those two, turn the selected side toward the camera. Keep both hips and shoulders visible for side bends. For legs, frame the selected side from shoulder to ankle. The squat uses the visible knee to measure a two-legged movement.
+Face the camera for side leg raises. For **Mini squat** and **Seated knee extension**, turn sideways and center your full body in the frame. Keep a shoulder, hip, knee and ankle visible on the same side. Leave room in front of your foot for the seated extension. Wait for Camera ready before beginning.
+
+Both side-view exercises default to Auto. The screen shows which leg is tracked. Squats can switch legs when the other leg is in a similar position. Seated extensions lock one leg at setup for the entire session. You can select a specific side in Session settings before starting. If detection stalls in a wide image, the tracker tries the center of the frame and maps the landmarks back onto the full picture. It accepts lower-visibility knees and ankles only when consecutive frames show consistent positions and high landmark presence.
 
 The backend and frontend share `src/exercises.json`. Restart the Python process and rebuild the frontend after changing the catalog.
 
@@ -101,7 +103,7 @@ A form error lasting 150 ms, or a capture gap longer than 500 ms, resets the unf
 | Elbow curl | 95–165° of bend from straight | ≤30° | Upper arm within 30° of torso |
 | Wide arm curl | 95–150° of bend from straight | ≤30° | Upper arms held out at shoulder height |
 | Side bend | Torso tilt 15–35° | ≤6° | Bend to the selected side |
-| Side leg raise | Thigh 25–55° from vertical | ≤10° | Outward movement, knee nearly straight |
+| Left / right side leg raise | Thigh 25–55° from vertical | ≤10° | Outward movement, knee nearly straight |
 | Mini squat | Knee bend 40–85° from straight | ≤15° | Limits on torso lean and thigh tilt |
 | Seated knee extension | Inside knee angle 150–180° | ≤110° | Thigh close to horizontal |
 
@@ -132,6 +134,7 @@ python -m unittest discover -s tests -v
 npm.cmd run build
 python -m playwright install chromium
 python tests/browser_smoke.py
+python tests/profile_smoke.py
 ```
 
-The test substitutes a canvas stream containing two generated reference poses for the physical camera. It uses the real model, WebSocket and UI. It checks first-account setup, admin exercise creation, member login, archiving and restoring, matching frames and angles, recovery after a frozen camera, both live counters across three reps, pause and resume, storage across a reload, therapist view, CSV export, deletion and denied camera permission in an isolated browser context. Set `$env:MOTIVE_MODEL='lite'` before running the browser test to check Lite.
+The side-view smoke test uses the illustrated exercise previews as simulated camera input, checks three reps for each movement and saves both sessions in the disposable database. The general browser test substitutes a canvas stream containing two generated reference poses for the physical camera. It uses the real model, WebSocket and UI. It checks first-account setup, admin exercise creation, member login, archiving and restoring, matching frames and angles, recovery after a frozen camera, both live counters across three reps, pause and resume, storage across a reload, therapist view, CSV export, deletion and denied camera permission in an isolated browser context. Set `$env:MOTIVE_MODEL='lite'` before running the browser test to check Lite.

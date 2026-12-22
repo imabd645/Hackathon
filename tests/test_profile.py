@@ -93,8 +93,15 @@ class ProfileTest(TestCase):
         self.assertEqual(self.feed(profile(0), repeat=4)["reps"], 0)
 
     def test_extension_never_uses_the_other_leg(self):
-        with self.assertRaises(ValueError):
-            Tracker("extension", "auto")
+        self.tracker = Tracker("extension", "auto")
+        self.assertTrue(self.feed(frame("extension", 90, "right"), repeat=4)["started"])
+        # Once auto locks the right leg, moving just the left cannot count.
+        for a in CYCLES["extension"] * 2:
+            self.assertFalse(self.feed(frame("extension", a, "left"))["angles"])
+        for a in CYCLES["extension"] * 2:
+            result = self.feed(frame("extension", a, "right"))
+        self.assertEqual(result["reps"], 2)
+        self.assertEqual(result["trackedSide"], "right")
         self.tracker = Tracker("extension", "left")
         for a in CYCLES["extension"]:
             result = self.feed(frame("extension", a, "right"))

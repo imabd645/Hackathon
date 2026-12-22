@@ -133,11 +133,13 @@ function CameraCheck({ camera, exercise, side }) {
   const framing =
     exercise.movement === "squat"
       ? "Stand sideways with your shoulder, hip, knee and ankle in view."
-      : exercise.mode === "arms"
-        ? "Keep your shoulders, elbows and hands in view."
-        : exercise.mode === "torso"
-          ? "Show both shoulders and hips."
-          : "Keep your shoulders through your ankles in view."
+      : exercise.movement === "extension"
+        ? "Sit side-on in the center of the frame. Leave room for your foot as you extend your leg."
+        : exercise.mode === "arms"
+          ? "Keep your shoulders, elbows and hands in view."
+          : exercise.mode === "torso"
+            ? "Show both shoulders and hips."
+            : "Keep your shoulders through your ankles in view."
   const status = preview
     ? "Camera setup"
     : mode === "loading"
@@ -488,7 +490,7 @@ export function Session({ exercises, camera, video, config, choose, open, overla
           </section>
           <RepHelp data={data} exercise={exercise} preview={preview} paused={paused} />
           {preview ? (
-            <button className="primary start" onClick={() => start(config)}>
+            <button className="primary start" onClick={() => start(config, movement)}>
               <Video size={21} />
               Start webcam
             </button>
@@ -576,7 +578,7 @@ export function Library({ choose, exercises }) {
               <Play className="art-play" size={32} fill="currentColor" />
             </PreviewButton>
             <h2>{ex.name}</h2>
-            <p>{ex.steps[1][1].replaceAll("{side} ", "")}</p>
+            <p>{ex.steps[1][1].replaceAll("{side} ", ex.fixedSide ? ex.fixedSide + " " : "")}</p>
             <span>
               {ex.view} · {ex.metric} {ex.range}
               {ex.goal ? " · " + ex.goal + " reps" : ""}
