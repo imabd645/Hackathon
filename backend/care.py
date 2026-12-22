@@ -120,6 +120,7 @@ def completions(
         rows = db.execute(
             """SELECT c.id AS connection, u.name, u.email, w.id AS completedAt,
                       json_extract(w.data,'$.idExercise') AS exercise,
+                      json_extract(e.definition,'$.name') AS customName,
                       json_extract(w.data,'$.side') AS side,
                       json_extract(w.data,'$.reps') AS reps,
                       json_extract(w.data,'$.goal') AS goal,
@@ -127,14 +128,15 @@ def completions(
                FROM patient_connections c
                JOIN users u ON u.id=c.patient
                JOIN workouts w ON w.owner=c.patient
+               LEFT JOIN exercises e ON e.id=json_extract(w.data,'$.idExercise')
                WHERE c.doctor=? AND c.accepted
                  AND (? IS NULL OR c.id=?)
                  AND json_extract(w.data,'$.reps')=json_extract(w.data,'$.goal')
                ORDER BY w.id DESC,c.id DESC
                LIMIT ? OFFSET ?""",
-            (owner,connection,connection,size+1,(page-1)*size),
+            (owner, connection, connection, size + 1, (page - 1) * size),
         ).fetchall()
-        return {"items":[dict(row) for row in rows[:size]],"more":len(rows)>size}
+        return {"items": [dict(row) for row in rows[:size]], "more": len(rows) > size}
 
 
 @router.post("/care/invite")

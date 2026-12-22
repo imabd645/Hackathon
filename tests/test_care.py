@@ -88,7 +88,8 @@ class CareTest(TestCase):
         )
         self.assertEqual(self.doctor.get(path + "/progress").status_code, 404)
         self.assertEqual(self.doctor.post(path + "/plan", json=PLAN).status_code, 404)
-        self.assertEqual(self.doctor.post(path + "/accept").status_code, 404)
+        self.assertEqual(self.doctor.post(path + "/accept").status_code, 403)
+        self.assertEqual(self.admin.post(path + "/accept").status_code, 404)
         self.assertEqual(self.other.delete(path).status_code, 404)
         self.assertEqual(self.patient.delete(path).status_code, 200)
         self.assertEqual(self.doctor.get("/api/care").json()["patients"], [])
@@ -136,6 +137,77 @@ class CareTest(TestCase):
         self.assertNotEqual(path, new_path)
         self.patient.post(new_path + "/accept")
         self.assertEqual(self.doctor.get(new_path + "/progress").json()["plan"], [])
+
+    def test_completions_only_include_saved_goals_for_connected_patients(self):
+        path = self.invite()
+        feed = "/api/care/completions"
+        key = int(path.split("/")[-1])
+        self.assertEqual(self.patient.get(feed).status_code, 403)
+        self.assertEqual(self.admin.get(feed).status_code, 403)
+        complete = {**WORKOUT, "reps": 5}
+        self.patient.post("/api/workouts", json=complete)
+        self.patient.post("/api/workouts", json=complete)
+        self.patient.post("/api/workouts", json={**WORKOUT, "id": WORKOUT["id"] + 1})
+        self.assertEqual(self.doctor.get(feed).json()["items"], [])
+        self.patient.post(path + "/accept")
+        self.assertEqual(self.other.get(feed).json()["items"], [])
+        self.assertEqual(
+            self.other.get(feed, params={"connection": key}).status_code, 404
+        )
+        (entry,) = self.doctor.get(feed).json()["items"]
+        self.assertEqual(entry["connection"], key)
+        self.assertEqual(entry["name"], "patient")
+        self.assertEqual(entry["completedAt"], WORKOUT["id"])
+        self.assertEqual(entry["exercise"], "legraise-left")
+        self.assertEqual(entry["reps"], 5)
+        self.patient.delete("/api/workouts/" + str(WORKOUT["id"]))
+        self.assertEqual(self.doctor.get(feed).json()["items"], [])
+        self.patient.post("/api/workouts", json=complete)
+        self.patient.delete(path)
+        self.assertEqual(self.doctor.get(feed).json()["items"], [])
+
+    def test_completions_filter_and_paging(self):
+        path = self.invite()
+        self.patient.post(path + "/accept")
+        self.doctor.post("/api/care/invite", json={"email": "owner@example.org"})
+        key = self.admin.get("/api/care").json()["doctors"][0]["id"]
+        self.admin.post(f"/api/care/{key}/accept")
+        complete = {**WORKOUT, "reps": 5}
+        self.admin.post("/api/workouts", json=complete)
+        for n in range(25):
+            self.patient.post(
+                "/api/workouts", json={**complete, "id": WORKOUT["id"] + n}
+            )
+        feed = "/api/care/completions"
+        first = self.doctor.get(feed).json()
+        self.assertTrue(first["more"])
+        self.assertEqual(first["items"][0]["completedAt"], WORKOUT["id"] + 24)
+        second = self.doctor.get(feed, params={"page": 2}).json()
+        self.assertFalse(second["more"])
+        self.assertEqual(len(second["items"]), 1)
+        self.assertNotIn(second["items"][0], first["items"])
+        filtered = self.doctor.get(feed, params={"connection": key}).json()
+        self.assertEqual([i["name"] for i in filtered["items"]], ["owner"])
+
+    def test_doctors_have_no_patient_portal(self):
+        path = self.invite()
+        self.patient.post(path + "/accept")
+        self.assertEqual(
+            self.doctor.post(
+                "/api/care/invite", json={"email": "other@example.org"}
+            ).status_code,
+            422,
+        )
+        self.admin.post("/api/admin/doctors", json={"email": "patient@example.org"})
+        self.assertEqual(self.patient.get("/api/care").json()["doctors"], [])
+        self.assertEqual(self.patient.post(path + "/accept").status_code, 403)
+        self.assertEqual(self.doctor.get(path + "/progress").status_code, 404)
+        self.assertEqual(self.doctor.get("/api/care").json()["patients"], [])
+        key = self.patient.get("/api/state").json()["user"]["id"]
+        self.admin.delete(f"/api/admin/doctors/{key}")
+        self.assertEqual(self.doctor.get(path + "/progress").status_code, 404)
+        self.assertEqual(self.patient.post(path + "/accept").status_code, 200)
+        self.assertEqual(self.doctor.get(path + "/progress").status_code, 200)
 
     def test_custom_and_revoke(self):
         path = self.invite()

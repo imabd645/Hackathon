@@ -228,8 +228,9 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(page.locator("tbody")).to_contain_text("3 / 3")
     page.reload()
     click("Progress")
-    click("Therapist")
-    expect(page.locator("th").get_by_text("Peak angle")).to_be_visible()
+    expect(page.get_by_role("button", name="Therapist")).to_have_count(0)
+    expect(page.locator(".chart")).to_contain_text("Repetitions by session")
+    expect(page.get_by_role("columnheader", name="Peak angle")).to_have_count(0)
     with page.expect_download() as download:
         click("Export CSV")
     assert "Custom raises" in download.value.path().read_text()
@@ -315,6 +316,7 @@ with isolated_server() as url, sync_playwright() as pw:
     click("Create account")
     click("Progress")
     expect(page.locator("nav")).not_to_contain_text("Admin")
+    expect(page.get_by_role("button", name="Therapist")).to_have_count(0)
     expect(page.locator("main")).to_contain_text("No sessions")
     click("Patient profile")
     click("Log out")
@@ -330,6 +332,4 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(page.locator("article")).to_have_count(1)
     assert not errors, errors
     browser.close()
-    print(
-        "Camera, model, rep, storage, therapist view, export, deletion and denial passed"
-    )
+    print("Camera, model, rep, storage, progress, export, deletion and denial passed")

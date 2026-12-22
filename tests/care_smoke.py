@@ -28,7 +28,12 @@ with isolated_server() as url, sync_playwright() as pw:
     doctor.get_by_label("Doctor email").fill("doctor@example.org")
     click(doctor, "Grant access")
     expect(doctor.get_by_text("doctor@example.org", exact=True)).to_be_visible()
-    click(doctor, "Care")
+    click(doctor, "Progress")
+    expect(doctor.get_by_role("button", name="Therapist")).to_have_count(0)
+    click(doctor, "Doctor portal")
+    expect(doctor.get_by_role("button", name="Care", exact=True)).to_have_count(0)
+    expect(doctor.get_by_role("button", name="My care", exact=True)).to_have_count(0)
+    expect(patient.get_by_role("button", name="Doctor portal")).to_have_count(0)
     expect(doctor.locator("h1")).to_have_text("Doctor portal", timeout=8000)
     doctor.get_by_label("Patient email").fill("patient@example.org")
     click(doctor, "Invite patient")
@@ -62,6 +67,10 @@ with isolated_server() as url, sync_playwright() as pw:
     click(patient, "Session settings")
     expect(patient.locator("[name=side]")).to_have_value("right")
     click(patient, "Apply settings")
+    click(doctor, "Completions")
+    expect(doctor.locator(".completion-feed")).to_contain_text(
+        "No completed exercises yet"
+    )
     result = patient.request.post(
         url + "api/workouts",
         headers={"X-Motive": "1"},
@@ -79,9 +88,34 @@ with isolated_server() as url, sync_playwright() as pw:
         ),
     )
     assert result.ok, result.text()
+    # No reload needed. Check the exact finish instant and the local display.
+    entry = doctor.locator(".completion-entry")
+    expect(entry).to_have_count(1, timeout=25000)
+    expect(entry).to_contain_text("patient@example.org")
+    expect(entry).to_contain_text("Seated knee extension")
+    expect(entry).to_contain_text("4 / 4 reps")
+    expect(entry.locator("time")).to_have_attribute(
+        "datetime", "2023-11-14T22:13:20.000Z"
+    )
+    expect(entry.locator("time")).to_contain_text(
+        doctor.evaluate(
+            """new Date(1700000000000).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit",second:"2-digit"})"""
+        )
+    )
+    doctor.get_by_label("Filter completions by patient").select_option(index=1)
+    expect(entry).to_have_count(1)
+    for width in (375, 320, 1280):
+        doctor.set_viewport_size({"width": width, "height": 850})
+        assert doctor.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
+            width
+        )
+    click(doctor, "View patient")
     click(doctor, "Refresh progress")
     expect(doctor.locator("tbody")).to_contain_text("4 / 4")
     expect(doctor.locator("tbody")).to_contain_text("94%")
+    expect(doctor.get_by_role("button", name="Therapist")).to_have_count(0)
+    expect(doctor.get_by_role("columnheader", name="Peak angle")).to_be_visible()
+    expect(doctor.locator(".chart")).to_contain_text("Form score by session")
     expect(doctor.locator("tbody button")).to_have_count(0)
     doctor.set_viewport_size({"width": 375, "height": 850})
     assert doctor.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -91,6 +125,10 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(patient.locator(".care")).to_contain_text("Connect with your doctor")
     click(doctor, "Refresh progress")
     expect(doctor.locator("tbody")).to_have_count(0)
+    click(doctor, "Completions")
+    expect(doctor.locator(".completion-feed")).to_contain_text(
+        "No completed exercises yet"
+    )
     assert not errors, errors
     browser.close()
     print(

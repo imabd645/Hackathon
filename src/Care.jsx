@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from "react"
 import {
   ArrowRight,
   Check,
+  CircleCheck,
   ChevronLeft,
   ClipboardList,
   Play,
@@ -13,11 +14,11 @@ import {
 } from "lucide-react"
 import { api } from "./Accounts"
 import { PreviewButton } from "./ExercisePreview"
-import { Figure, buildCatalog, allExercises, sideLabel } from "./exercises"
+import { Figure, buildCatalog, allExercises, clock, sideLabel } from "./exercises"
 import "./care.css"
 
 // Ignore out-of-order responses when switching patients or refreshing after a change.
-function useResource(user, path, receive) {
+function useResource(user, path, receive, refreshMs) {
   const [data, setData] = useState(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -38,13 +39,20 @@ function useResource(user, path, receive) {
     }
   }
   useEffect(() => {
+    setData(null)
     load()
     window.addEventListener("focus", load)
+    const timer =
+      refreshMs &&
+      window.setInterval(() => {
+        if (!document.hidden) load()
+      }, refreshMs)
     return () => {
+      window.clearInterval(timer)
       generation.current++
       window.removeEventListener("focus", load)
     }
-  }, [path, user.id])
+  }, [path, user.id, refreshMs])
   async function change(url, method, body) {
     setBusy(true)
     setError("")
@@ -116,8 +124,8 @@ export function DoctorAccess({ user, refresh }) {
         Doctor access
       </h2>
       <p>
-        Verify the doctor’s identity first. Use an existing account email to grant the doctor portal
-        under Care. Patients must accept each invitation.
+        Verify the doctor’s identity first. Granting access replaces Care with Doctor portal and pauses
+        any existing patient connections for this account.
       </p>
       <AddressForm
         label="Doctor email"
@@ -481,8 +489,112 @@ function Roster({ resource, select }) {
   )
 }
 
+function Completions({ user, patients, exercises, select }) {
+  const [connection, setConnection] = useState("")
+  const [page, setPage] = useState(1)
+  const path = "care/completions?page=" + page + (connection ? "&connection=" + connection : "")
+  const resource = useResource(user, path, undefined, 15000)
+  const { data, load } = resource
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  return (
+    <section className="card care-block completion-feed">
+      <div className="care-row">
+        <div>
+          <h2>
+            <CircleCheck size={20} />
+            Completed exercises
+          </h2>
+          <p>Saved sessions that reached the rep goal, newest first. Times shown in {zone}.</p>
+        </div>
+        <div className="care-actions">
+          <select
+            aria-label="Filter completions by patient"
+            value={connection}
+            onChange={(e) => {
+              setConnection(e.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">All patients</option>
+            {patients
+              .filter((p) => p.accepted)
+              .map((p) => (
+                <option value={p.id} key={p.id}>
+                  {p.name} · {p.email}
+                </option>
+              ))}
+          </select>
+          <button className="outline" onClick={load}>
+            <RefreshCw size={16} />
+            Refresh
+          </button>
+        </div>
+      </div>
+      <Problem resource={resource} />
+      {data && !data.items.length && (
+        <div className="empty">
+          <ClipboardList size={36} />
+          <h3>{page === 1 ? "No completed exercises yet" : "No more completions"}</h3>
+          <p>Partial sessions are still available in each patient’s progress.</p>
+        </div>
+      )}
+      {data?.items.map((item) => {
+        const exercise = exercises[item.exercise]
+        const when = new Date(item.completedAt)
+        return (
+          <article className="completion-entry" key={item.connection + "-" + item.completedAt}>
+            <div className="completion-person">
+              <span className="completion-check">
+                <CircleCheck size={19} />
+              </span>
+              <div>
+                <h3>{item.name}</h3>
+                <p>{item.email}</p>
+              </div>
+            </div>
+            <div>
+              <h3>{exercise?.name ?? item.customName ?? "Exercise"}</h3>
+              <p>
+                {exercise?.sides[item.side] ?? item.side} · {item.reps} / {item.goal} reps ·{" "}
+                {clock(item.seconds)}
+              </p>
+            </div>
+            <time dateTime={when.toISOString()}>
+              <strong>
+                {when.toLocaleTimeString(undefined, {
+                  hour: "numeric",
+                  minute: "2-digit",
+                  second: "2-digit",
+                })}
+              </strong>
+              {when.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+            </time>
+            <button className="outline" onClick={() => select(item.connection)}>
+              View patient <ArrowRight size={15} />
+            </button>
+          </article>
+        )
+      })}
+      <div className="care-row completion-footer">
+        <p>Updates every 15 seconds while this tab is open.</p>
+        {(page > 1 || data?.more) && (
+          <div className="care-actions">
+            <button className="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>
+              Previous
+            </button>
+            <p>Page {page}</p>
+            <button className="outline" disabled={!data?.more} onClick={() => setPage(page + 1)}>
+              Next
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
 export function Care({ user, choose, Progress, setState, exercises }) {
-  const [portal, setPortal] = useState(user.doctor)
+  const [activity, setActivity] = useState(false)
   const [selected, select] = useState(null)
   const resource = useResource(user, "care", (data) =>
     setState((s) =>
@@ -492,37 +604,30 @@ export function Care({ user, choose, Progress, setState, exercises }) {
     ),
   )
   const { data, load } = resource
-  const doctor = user.doctor && portal
+  const doctor = user.doctor
   const person = doctor && data?.patients.find((p) => p.accepted && p.id === selected)
   return (
     <div className="care">
       <div className="title-row">
         <h1>{doctor ? "Doctor portal" : "My care"}</h1>
-        {user.doctor && (
+        {doctor && (
           <div className="switcher">
-            <button
-              aria-pressed={!doctor}
-              onClick={() => {
-                setPortal(false)
-                select(null)
-                load()
-              }}
-            >
-              My care
-            </button>
-            <button
-              aria-pressed={doctor}
-              onClick={() => {
-                setPortal(true)
-                select(null)
-                load()
-              }}
-            >
-              Doctor portal
-            </button>
+            {["Patients", "Completions"].map((label, i) => (
+              <button
+                key={label}
+                aria-pressed={activity === Boolean(i)}
+                onClick={() => {
+                  setActivity(Boolean(i))
+                  select(null)
+                  load()
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         )}
-        {!person && (
+        {!person && !activity && (
           <button className="outline" onClick={load}>
             <RefreshCw size={16} />
             Refresh
@@ -539,6 +644,17 @@ export function Care({ user, choose, Progress, setState, exercises }) {
             Progress={Progress}
             back={() => {
               select(null)
+              load()
+            }}
+          />
+        ) : doctor && activity ? (
+          <Completions
+            user={user}
+            patients={data.patients}
+            exercises={exercises}
+            select={(id) => {
+              setActivity(false)
+              select(id)
               load()
             }}
           />

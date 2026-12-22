@@ -36,7 +36,6 @@ const tabs = [
   ["Live session", Video],
   ["Exercises", BookOpen],
   ["Progress", ChartNoAxesCombined],
-  ["Care", Stethoscope],
 ]
 const adminTab = ["Admin", ShieldCheck]
 function Modal({ title, close, children }) {
@@ -101,7 +100,6 @@ function exportCSV(rows, exercises) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 function Progress({ exercises, history, goLive, remove, review = false }) {
-  const [therapist, setTherapist] = useState(review)
   const [filter, setFilter] = useState("all")
   const [deleting, setDeleting] = useState(null)
   const rows = history.filter((s) => filter === "all" || s.idExercise === filter)
@@ -110,18 +108,7 @@ function Progress({ exercises, history, goLive, remove, review = false }) {
   const max = Math.max(1, ...recent.map((r) => r.reps))
   return (
     <>
-      <div className="title-row">
-        {review ? <h2>Patient progress</h2> : <h1>Progress</h1>}
-        {!review && (
-          <div className="switcher">
-            {["Patient", "Therapist"].map((role, i) => (
-              <button key={role} aria-pressed={therapist === !!i} onClick={() => setTherapist(!!i)}>
-                {role}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <div className="title-row">{review ? <h2>Patient progress</h2> : <h1>Progress</h1>}</div>
       {!history.length && review ? (
         <section className="card empty">
           <h3>No sessions saved yet</h3>
@@ -131,10 +118,7 @@ function Progress({ exercises, history, goLive, remove, review = false }) {
         <section className="card empty">
           <ChartNoAxesCombined size={42} />
           <h2>No sessions saved yet</h2>
-          <p>
-            Start the webcam, complete an exercise and save your session to see{" "}
-            {therapist ? "measurements for review" : "your progress"} here.
-          </p>
+          <p>Start the webcam, complete an exercise and save your session to see your progress here.</p>
           <button className="primary" onClick={goLive}>
             Live session <ArrowRight size={18} />
           </button>
@@ -184,12 +168,12 @@ function Progress({ exercises, history, goLive, remove, review = false }) {
                 ))}
               </div>
               <section className="card chart">
-                <h2>{therapist ? "Form score" : "Repetitions"} by session</h2>
+                <h2>{review ? "Form score" : "Repetitions"} by session</h2>
                 <div className="bars">
                   {recent.map((r) => (
                     <div key={r.id} title={date(r.id) + " · " + exercises[r.idExercise].name}>
-                      <b>{therapist ? r.form + "%" : r.reps}</b>
-                      <i style={{ height: (therapist ? r.form : (r.reps / max) * 100) + "px" }} />
+                      <b>{review ? r.form + "%" : r.reps}</b>
+                      <i style={{ height: (review ? r.form : (r.reps / max) * 100) + "px" }} />
                       <small>
                         {new Date(r.id).toLocaleDateString(undefined, {
                           month: "numeric",
@@ -213,8 +197,7 @@ function Progress({ exercises, history, goLive, remove, review = false }) {
                           "Reps",
                           "Time",
                           "Form",
-                          ...(therapist ? ["Peak angle", "Target", "Frames"] : []),
-                          ...(review ? [] : [""]),
+                          ...(review ? ["Peak angle", "Target", "Frames"] : [""]),
                         ].map((col) => (
                           <th key={col}>{col}</th>
                         ))}
@@ -231,14 +214,13 @@ function Progress({ exercises, history, goLive, remove, review = false }) {
                           </td>
                           <td>{clock(r.seconds)}</td>
                           <td>{r.form}%</td>
-                          {therapist && (
+                          {review ? (
                             <>
                               <td>{r.peak}°</td>
                               <td>{exercises[r.idExercise].range}</td>
                               <td>{r.samples}</td>
                             </>
-                          )}
-                          {!review && (
+                          ) : (
                             <td>
                               <button
                                 aria-label={"Delete session " + date(r.id)}
@@ -253,7 +235,7 @@ function Progress({ exercises, history, goLive, remove, review = false }) {
                     </tbody>
                   </table>
                 </div>
-                {therapist && (
+                {review && (
                   <p>
                     Peak is the highest angle sustained across two readings. With both arms selected, it
                     uses the smaller angle in each frame. Values are estimates from a single camera.
@@ -359,7 +341,8 @@ function App({ state, setState, refresh }) {
         }}
       />
     )
-  const links = user.admin ? [...tabs, adminTab] : tabs
+  const links = [...tabs, [user.doctor ? "Doctor portal" : "Care", Stethoscope]]
+  if (user.admin) links.push(adminTab)
   const initials = user.name
     .split(/\s+/)
     .slice(0, 2)
@@ -402,7 +385,11 @@ function App({ state, setState, refresh }) {
             <button className="icon help" aria-label="Help" onClick={() => open("help")}>
               <CircleHelp size={21} />
             </button>
-            <button className="profile" onClick={() => open("profile")} aria-label="Patient profile">
+            <button
+              className="profile"
+              onClick={() => open("profile")}
+              aria-label={user.doctor ? "Doctor profile" : "Patient profile"}
+            >
               <span className="avatar">{initials}</span>
               <span className="name">{user.name}</span>
               <ChevronDown size={16} />
@@ -421,7 +408,14 @@ function App({ state, setState, refresh }) {
         ) : page === 1 ? (
           <Library choose={choose} exercises={exercises} />
         ) : page === 3 ? (
-          <Care user={user} choose={choose} Progress={Progress} setState={setState} exercises={all} />
+          <Care
+            key={String(user.doctor)}
+            user={user}
+            choose={choose}
+            Progress={Progress}
+            setState={setState}
+            exercises={all}
+          />
         ) : page === 4 && user.admin ? (
           <Admin
             user={user}
@@ -589,8 +583,10 @@ function App({ state, setState, refresh }) {
           <h3>Your privacy</h3>
           <p>
             The Motive server processes webcam frames in memory. Saved measurements belong to your
-            account on that server. Use Progress to review, export or delete them. In Care, you can
-            accept a doctor’s invitation to share all saved sessions or disconnect to stop sharing.
+            account on that server. Use Progress to review, export or delete them.{" "}
+            {user.doctor
+              ? "Open Doctor portal to manage patients and review their completed exercises."
+              : "In Care, you can accept a doctor’s invitation to share all saved sessions or disconnect to stop sharing."}
           </p>
           <button className="primary" onClick={close}>
             Got it

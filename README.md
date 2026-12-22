@@ -82,11 +82,14 @@ For frontend development, leave that backend running, then run `npm.cmd run dev`
 ## Doctor portal and patient plans
 
 1. Sign up separately as doctor and patient. An administrator verifies the doctor outside the app, then opens **Admin → Doctor access**, enters the doctor's registered email and selects **Grant access**. The administrator can grant their own account this role for a demo.
-2. The doctor opens **Care → Doctor portal**, enters the patient's existing Motive account email and selects **Invite patient**. Invitations appear inside Motive. Email addresses are unverified and no email is sent.
+2. The doctor opens **Doctor portal → Patients**, enters the patient's existing Motive account email and selects **Invite patient**. Invitations appear inside Motive. Email addresses are unverified and no email is sent.
 3. The patient opens **Care** and checks the doctor's identity before accepting. A connected doctor can review all past and future saved sessions, including dates, exercise names, sides, repetitions, form scores, angles and duration. They cannot edit or delete workouts or view camera frames, chat settings or messages.
 4. In **View patient**, choose a built-in or active custom exercise, tracking side, repetition goal and optional instructions. Mark it **Assigned** or **Suggested** and select **Add to plan**. Reuse that exercise and side to update an entry. **Refresh progress** loads newly saved sessions. Filter progress by exercise to review the patient's results.
 5. In **Care**, the patient can preview each movement and choose **Use exercise** to load its side and goal in Live session. Saving a session makes it available for review. Archived exercises stay visible in plans but cannot be started there.
-6. Either party can disconnect. Revoking doctor access under **Admin** removes all that doctor's patient connections. Both actions delete affected plans and prevent further access while preserving the patient's workouts. Refresh the page to clear previously loaded information.
+6. **Doctor portal → Completions** lists saved sessions where the patient reached the session's rep goal. The finish time comes from the patient device when tracking ends, displayed in the doctor’s time zone. The list refreshes every 15 seconds while visible. Use the patient filter or **View patient** to investigate a session. Partial workouts remain in patient progress. Unsaved or deleted sessions do not appear.
+7. Either party can disconnect. Revoking doctor access under **Admin** removes all that doctor's patient connections. Both actions delete affected plans and prevent further access while preserving the patient's workouts. Refresh the page to clear previously loaded information.
+
+Doctor accounts only see the doctor portal in place of Care and cannot be invited as patients. Granting doctor access pauses any previous patient connections for that account. If the role is removed, the user must accept those invitations again before sharing resumes.
 
 Use fictional accounts and data for this prototype. Access grants do not verify professional credentials.
 
@@ -95,7 +98,7 @@ Use fictional accounts and data for this prototype. Access grants do not verify 
 1. Open Live session and choose Lateral arm raise. The illustration shows the target posture. Repetitions and elapsed time start at zero.
 2. Use the sliders button to choose both arms or a single arm and set the goal to 3 for a short demo. Full is the default detection model. Try Lite on slower computers. Choose Start webcam and grant permission. The first model load may take a few seconds.
 3. Face the camera. Frame one person from at least the hips up, leaving room for the outstretched hands. Start with arms down. Raise them sideways to shoulder level and lower them. Watch the counter next to the timer increment on the return. The video is mirrored. Left and right refer to the participant.
-4. The app stops at the goal. You can also end early after at least one tracked frame. Save session to open Progress. Show the patient trend, then switch to Therapist for peak angles, target ranges and tracked frame counts. Export CSV downloads the filtered records.
+4. The app stops at the goal. You can also end early after at least one tracked frame. Save session to open Progress. Review repetitions by session. Connected doctors can see peak angles, target ranges and tracked frame counts under **Doctor portal → Patients → View patient**. Export CSV downloads the filtered records.
 5. If the camera is unavailable, close other camera apps and check site permissions. If the overlay disappears, step back, improve lighting and return to the starting position.
 
 ### Camera check, audio and missed reps
@@ -146,7 +149,7 @@ The form score is the fraction of tracked frames passing the available checks, i
 
 The WebSocket requires a signed-in user. The browser sends one frame at a time to the Motive server, without audio. The app processes frames in memory and does not save images or videos.
 
-The local SQLite database (`motive.sqlite3`, configurable with `MOTIVE_DB`) holds user profiles, Argon2 password hashes, login records, the shared custom exercise catalog and per-account session summaries. Login cookies expire after 12 hours. The Patient and Therapist views both show the signed-in user's history. The database also stores chat preferences, doctor roles, patient connections and exercise plans. Admins manage the exercise library and doctor roles. Doctor access to a patient’s history requires an accepted connection. The previous browser-only history remains untouched and is not assigned to any account.
+The local SQLite database (`motive.sqlite3`, configurable with `MOTIVE_DB`) holds user profiles, Argon2 password hashes, login records, the shared custom exercise catalog and per-account session summaries. Login cookies expire after 12 hours. Progress shows the signed-in user's own history. The database also stores chat preferences, doctor roles, patient connections and exercise plans. Admins manage the exercise library and doctor roles. Doctor access to a patient’s history requires an accepted connection. The previous browser-only history remains untouched and is not assigned to any account.
 
 Anyone with filesystem access to the database can read the stored summaries. This prototype has no clinical deployment controls or remote synchronization. Use demonstration data only.
 
@@ -172,4 +175,4 @@ python tests/chat_smoke.py
 python tests/care_smoke.py
 ```
 
-The side-view smoke test uses the illustrated exercise previews as simulated camera input, checks three reps for each movement and saves both sessions in the disposable database. The general browser test substitutes a canvas stream containing two generated reference poses for the physical camera. It uses the real model, WebSocket and UI. It checks first-account setup, admin exercise creation, member login, archiving and restoring, matching frames and angles, recovery after a frozen camera, both live counters across three reps, pause and resume, storage across a reload, therapist view, CSV export, deletion and denied camera permission in an isolated browser context. Set `$env:MOTIVE_MODEL='lite'` before running the browser test to check Lite.
+The side-view smoke test uses the illustrated exercise previews as simulated camera input, checks three reps for each movement and saves both sessions in the disposable database. The general browser test substitutes a canvas stream containing two generated reference poses for the physical camera. It uses the real model, WebSocket and UI. It checks first-account setup, admin exercise creation, member login, archiving and restoring, matching frames and angles, recovery after a frozen camera, both live counters across three reps, pause and resume, storage across a reload, the progress chart, CSV export, deletion and denied camera permission in an isolated browser context. Set `$env:MOTIVE_MODEL='lite'` before running the browser test to check Lite.
