@@ -2,6 +2,7 @@
 
 from playwright.sync_api import expect, sync_playwright
 from local_server import isolated_server
+from dropdown import choose_option
 
 with isolated_server() as url, sync_playwright() as pw:
     browser = pw.chromium.launch()
@@ -43,16 +44,14 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(patient.get_by_text("Exercise plan", exact=True)).to_be_visible()
     click(doctor, "Refresh")
     click(doctor, "View patient")
-    doctor.get_by_role("combobox", name="Exercise", exact=True).select_option(
-        "extension"
-    )
-    doctor.get_by_label("Tracking side").select_option("right")
+    choose_option(doctor, "Exercise", "seated", keyboard=True)
+    choose_option(doctor, "Tracking side", "right")
     doctor.get_by_label("Rep goal").fill("4")
-    doctor.get_by_label("Plan type").select_option("suggested")
+    choose_option(doctor, "Plan type", "suggest")
     doctor.get_by_label("Patient instructions").fill("Example plan instructions")
     click(doctor, "Add to plan")
     expect(doctor.locator(".care-item")).to_contain_text("Suggested")
-    doctor.get_by_label("Plan type").select_option("assigned")
+    choose_option(doctor, "Plan type", "assigned")
     click(doctor, "Update plan")
     expect(doctor.locator(".care-item")).to_contain_text("Assigned")
     click(patient, "Refresh")
@@ -62,7 +61,9 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(patient.locator(".motion-dialog")).to_contain_text("Right leg")
     click(patient, "Close preview")
     click(patient, "Use exercise")
-    expect(patient.locator(".select")).to_contain_text("Seated knee extension")
+    expect(patient.get_by_role("combobox", name="Live exercise")).to_contain_text(
+        "Seated knee extension"
+    )
     expect(patient.locator(".rep strong")).to_contain_text("0 / 4")
     click(patient, "Session settings")
     expect(patient.locator("[name=side]")).to_have_value("right")
@@ -102,7 +103,12 @@ with isolated_server() as url, sync_playwright() as pw:
             """new Date(1700000000000).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit",second:"2-digit"})"""
         )
     )
-    doctor.get_by_label("Filter completions by patient").select_option(index=1)
+    choose_option(doctor, "Filter completions by patient", "patient@example.org")
+    expect(entry).to_have_count(1)
+    choose_option(doctor, "Filter completions by patient", "all patients")
+    expect(
+        doctor.get_by_role("combobox", name="Filter completions by patient")
+    ).to_contain_text("All patients")
     expect(entry).to_have_count(1)
     for width in (375, 320, 1280):
         doctor.set_viewport_size({"width": width, "height": 850})

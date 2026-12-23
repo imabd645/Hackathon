@@ -3,9 +3,12 @@
 import os
 from unittest.mock import patch
 
+import httpx
+
 from playwright.sync_api import expect, sync_playwright
 
 from local_server import isolated_server
+from dropdown import choose_option
 from backend.chat import Matches
 
 with (
@@ -40,10 +43,11 @@ with (
     click("Ask Motive")
     modal = page.locator(".assistant")
     expect(modal).to_contain_text("Offline")
+    expect(modal).to_contain_text("this server has no API key")
     click("Start chat")
     expect(page.locator(".chat-intake")).to_be_visible()
-    page.get_by_label("Age range").select_option("35–44")
-    page.get_by_label("Gender").select_option("Woman")
+    choose_option(page, "Age range", "35")
+    choose_option(page, "Gender", "Woman", keyboard=True)
     page.get_by_role("checkbox").check()
     click("Start chat")
     click("Seated movements")
@@ -66,7 +70,9 @@ with (
     expect(page.locator(".chat-intake")).to_have_count(0)
     click("Seated movements")
     click("Use exercise")
-    expect(page.locator(".select")).to_contain_text("Seated knee extension")
+    expect(page.get_by_role("combobox", name="Live exercise")).to_contain_text(
+        "Seated knee extension"
+    )
     expect(modal).to_have_count(0)
     page.set_viewport_size({"width": 1280, "height": 800})
     with (
@@ -81,21 +87,36 @@ with (
         click("Ask Motive")
         expect(modal).to_contain_text("Woman")
         assert modal.evaluate("node=>node.getBoundingClientRect().right===innerWidth")
+        expect(modal).to_contain_text("Gemini off")
         click("Chat settings")
         expect(modal).to_contain_text("Gemini available")
-        page.get_by_label("Use Gemini").check()
-        click("Save preferences")
+        expect(page.get_by_label("Use Gemini")).not_to_be_checked()
+        click("Cancel")
+        click("Enable Gemini")
+        expect(modal).to_contain_text("Gemini · Exercise library")
+        provider.assert_not_awaited()
         click("Reaching overhead")
         expect(modal).to_contain_text("These arms reach overhead.")
+        expect(modal.locator(".chat-bubble small").last).to_have_text("Gemini")
         provider.assert_awaited_once()
         click("Close chat")
         click("Ask Motive")
         expect(modal).to_contain_text("Gemini · Exercise library")
+        page.get_by_label("Message", exact=True).fill("Hello")
+        click("Send message")
+        expect(modal).to_contain_text("Answered locally")
+        provider.assert_awaited_once()
+        provider.side_effect = httpx.TimeoutException("private error")
+        click("Find exercises with Gemini")
+        expect(modal).to_contain_text("Gemini took too long")
+        expect(modal).not_to_contain_text("private error")
+        assert provider.await_count == 2
         click("Chat settings")
+        expect(page.get_by_label("Use Gemini")).to_be_checked()
         page.once("dialog", lambda dialog: dialog.accept())
         click("Delete preferences")
         expect(page.locator(".chat-intake")).to_be_visible()
-        expect(page.get_by_label("Age range")).to_have_value("")
+        expect(page.get_by_role("combobox", name="Age range")).to_contain_text("Skip")
         page.keyboard.press("Escape")
         expect(modal).to_have_count(0)
     assert not errors, errors

@@ -10,9 +10,20 @@ import "./assistant.css"
 const prompts = ["Seated movements", "Reaching overhead", "Side leg raises", "Camera setup"]
 const sources = {
   gemini: "Gemini",
-  guide: "Motive guide",
+  guide: "Motive guide · Answered locally",
   library: "Library search",
   fallback: "Gemini unavailable · Library search",
+}
+const issues = {
+  key: "Google rejected the Gemini API key.",
+  permission: "Google denied access to Gemini for this project.",
+  model: "The configured Gemini model is unavailable.",
+  request: "Google rejected the match request.",
+  quota: "Gemini’s request limit or quota was reached.",
+  timeout: "Gemini took too long to respond.",
+  network: "Motive couldn’t connect to Gemini.",
+  provider: "Gemini couldn’t complete this request.",
+  response: "Gemini’s reply didn’t pass the exercise checks.",
 }
 
 function Intake({ configured, paid, profile, save, busy, cancel, forget }) {
@@ -72,6 +83,9 @@ function Intake({ configured, paid, profile, save, busy, cancel, forget }) {
           />
           Use Gemini to match exercises. Google receives movement topics and library entries.
         </label>
+      )}
+      {!configured && (
+        <p>Gemini is off because this server has no API key. You can still search the library.</p>
       )}
       {gemini && paid && (
         <label className="chat-check">
@@ -196,6 +210,7 @@ function Chat({ user, choose, close }) {
     setDraft("")
   }
   const details = profile && [profile.age, profile.gender].filter(Boolean).join(" · ")
+  const enabled = configured && profile?.gemini
   return createPortal(
     <dialog className="assistant" aria-labelledby="chat-title" ref={modal} onCancel={close}>
       <div className="chat-heading">
@@ -205,12 +220,14 @@ function Chat({ user, choose, close }) {
         <div>
           <h2 id="chat-title">Ask Motive</h2>
           <p>
-            {profile?.gemini && configured
+            {enabled
               ? "Gemini · Exercise library"
               : configured === null
                 ? "Exercise library"
-                : configured && (!profile || editing)
-                  ? "Gemini available"
+                : configured
+                  ? profile && !editing
+                    ? "Gemini off · Library search"
+                    : "Gemini available"
                   : "Library search · Offline"}
           </p>
         </div>
@@ -281,15 +298,32 @@ function Chat({ user, choose, close }) {
                 Saved profile · {details}
               </button>
             )}
+            {configured && !enabled && (
+              <div className="chat-bubble">
+                <small>Gemini is available for your account</small>
+                Enable exercise matching to send movement topics and library entries to Google. Your
+                messages, age range and gender stay on Motive.
+                <div className="chat-actions">
+                  <button
+                    disabled={busy}
+                    onClick={() => save({ ...profile, gemini: true, share: false })}
+                  >
+                    Enable Gemini <ArrowRight size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="chat-bubble">
-              What movement would you like to explore, or what’s getting in the way? Try “I’d like to
-              practice reaching a high shelf.”
+              {enabled
+                ? "Try “Reaching overhead” for a Gemini match. Motive handles greetings, camera help, exercise steps and health questions locally."
+                : "What movement would you like to explore? Try “I’d like to practice reaching a high shelf.”"}
             </div>
-            {messages.map(({ question, source, message, exercises: ids }, index) => (
+            {messages.map(({ question, source, message, exercises: ids, issue }, index) => (
               <React.Fragment key={index}>
                 <div className="chat-bubble mine">{question}</div>
                 <div className="chat-bubble">
                   <small>{sources[source]}</small>
+                  {issues[issue] && <p>{issues[issue]}</p>}
                   {message}
                   {ids.map((id) => (
                     <Suggestion
@@ -305,8 +339,11 @@ function Chat({ user, choose, close }) {
               </React.Fragment>
             ))}
             {busy && <div className="chat-bubble">Checking the library…</div>}
-            {!messages.length && !busy && (
+            {(!messages.length || messages.at(-1)?.explore) && !busy && (
               <div className="chat-prompts">
+                {enabled && (
+                  <button onClick={() => send("Show me exercises")}>Find exercises with Gemini</button>
+                )}
                 {prompts.map((prompt) => (
                   <button key={prompt} onClick={() => send(prompt)}>
                     {prompt}

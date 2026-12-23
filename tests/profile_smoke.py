@@ -5,6 +5,7 @@ import os
 from playwright.sync_api import expect, sync_playwright
 
 from local_server import isolated_server
+from dropdown import choose_option
 
 
 def prepare_video(page):
@@ -76,9 +77,7 @@ with isolated_server() as url, sync_playwright() as pw:
         click("Close preview")
         click("Session settings")
         expect(page.locator("[name=side]")).to_have_value("auto")
-        page.get_by_label("Detection model").select_option(
-            os.getenv("MOTIVE_MODEL", "full")
-        )
+        choose_option(page, "Detection model", os.getenv("MOTIVE_MODEL", "full"))
         page.get_by_label("Repetition goal").fill("3")
         click("Apply settings")
         click("Start webcam")

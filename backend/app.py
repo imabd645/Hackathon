@@ -21,6 +21,7 @@ from . import accounts, chat, care
 @asynccontextmanager
 async def lifespan(app):
     accounts.initialize()
+    chat.logger.info("Gemini API key configured=%s", bool(chat.api_key()))
     yield
 
 

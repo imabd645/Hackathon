@@ -5,6 +5,7 @@ import os
 from playwright.sync_api import sync_playwright, expect
 
 from local_server import isolated_server
+from dropdown import choose_option
 
 with isolated_server() as url, sync_playwright() as pw:
     browser = pw.chromium.launch()
@@ -82,7 +83,7 @@ with isolated_server() as url, sync_playwright() as pw:
     click("Pose overlay")
     expect(page.locator(".skeleton")).to_have_count(1)
     page.get_by_role("link", name="Explore exercises").click()
-    page.locator("#movement").select_option("extension")
+    choose_option(page, "Exercise", "knee", keyboard=True)
     expect(page.locator(".sample-diagram")).to_contain_text("Side view")
     click("Preview Seated knee extension")
     demo = page.locator(".motion-dialog")
@@ -98,10 +99,10 @@ with isolated_server() as url, sync_playwright() as pw:
     page.keyboard.press("Escape")
     expect(demo).to_have_count(0)
     # The figures must change between the endpoints and return to the same pose.
-    for movement in page.locator("#movement option").evaluate_all(
-        "items => items.map(i => i.value)"
+    for movement in page.locator("#movement option:not([value=''])").evaluate_all(
+        "items => items.map(i => i.textContent)"
     ):
-        page.locator("#movement").select_option(movement)
+        choose_option(page, "Exercise", movement)
         page.locator(".sample-diagram").click()
         positions = []
         for button in demo.locator(".motion-guide button").all():
@@ -129,7 +130,18 @@ with isolated_server() as url, sync_playwright() as pw:
     click("Create account")
     page.locator(".navbar .brand").click()
     click("Use this exercise")
-    expect(page.locator(".select")).to_contain_text("Lateral arm raise")
+    live = page.get_by_role("combobox", name="Live exercise")
+    expect(live).to_contain_text("Lateral arm raise")
+    live.click()
+    search = page.get_by_role("searchbox", name="Search Live exercise")
+    search.fill("zzzzzzz")
+    expect(page.get_by_text("No matches found")).to_be_visible()
+    search.fill("legs front view")
+    expect(page.locator(".ts-dropdown:visible .option")).to_have_count(2)
+    search.press("Escape")
+    expect(live).to_contain_text("Lateral arm raise")
+    choose_option(page, "Live exercise", "mini squ", keyboard=True)
+    expect(live).to_contain_text("Mini squat")
     click("Admin")
     click("New exercise")
     click("Lateral arm raise")
@@ -155,9 +167,9 @@ with isolated_server() as url, sync_playwright() as pw:
     click("Save profile")
     expect(page.locator(".profile")).to_contain_text("Test participant")
     click("Session settings")
-    page.get_by_label("Detection model").select_option(
-        os.getenv("MOTIVE_MODEL", "full")
-    )
+    choose_option(page, "Detection model", os.getenv("MOTIVE_MODEL", "full"))
+    choose_option(page, "Preferred camera", "rear")
+    choose_option(page, "Preferred camera", "front")
     page.get_by_label("Repetition goal").fill("3")
     click("Apply settings")
     wide = page.get_by_role("switch", name="Full-body view")
@@ -178,6 +190,7 @@ with isolated_server() as url, sync_playwright() as pw:
     assert page.evaluate("requestedCamera.video.aspectRatio.ideal") == 4 / 3
     assert page.evaluate("zoomAttempt") == 0.5
     expect(wide).to_be_disabled()
+    expect(live).to_be_disabled()
     expect(page.locator(".frame-hint")).to_contain_text("move the camera")
     expect(page.locator(".timer")).to_contain_text("00:00")
     expect(page.locator(".rep strong")).to_contain_text("0 / 3")
@@ -230,6 +243,11 @@ with isolated_server() as url, sync_playwright() as pw:
     click("Progress")
     expect(page.get_by_role("button", name="Therapist")).to_have_count(0)
     expect(page.locator(".chart")).to_contain_text("Repetitions by session")
+    choose_option(page, "Filter by exercise", "mini squat")
+    expect(page.get_by_text("No sessions for this exercise yet.")).to_be_visible()
+    choose_option(page, "Filter by exercise", "Custom raises", keyboard=True)
+    expect(page.locator("tbody")).to_contain_text("Custom raises")
+    choose_option(page, "Filter by exercise", "All exercises")
     expect(page.get_by_role("columnheader", name="Peak angle")).to_have_count(0)
     with page.expect_download() as download:
         click("Export CSV")
@@ -269,11 +287,11 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(page.locator(".guide")).to_contain_text("either side facing the camera")
     click("Session settings")
     expect(page.locator("[name=side]")).to_have_value("auto")
-    page.locator("[name=side]").select_option("right")
+    choose_option(page, "Track", "right")
     click("Apply settings")
     expect(page.locator(".camera-check")).to_contain_text("right side to camera")
     click("Session settings")
-    page.locator("[name=side]").select_option("auto")
+    choose_option(page, "Track", "auto")
     click("Apply settings")
     click("Exercises")
     click("Legs")
@@ -286,7 +304,7 @@ with isolated_server() as url, sync_playwright() as pw:
     expect(page.locator(".stats")).to_contain_text("Knee angle")
     expect(page.locator(".guide")).to_contain_text("either side facing the camera")
     click("Session settings")
-    page.locator("[name=side]").select_option("right")
+    choose_option(page, "Track", "right")
     click("Apply settings")
     page.emulate_media(reduced_motion="reduce")
     click("Exercise preview")
@@ -301,7 +319,7 @@ with isolated_server() as url, sync_playwright() as pw:
     page.locator("article").filter(has_text="Elbow curl").get_by_role(
         "button", name="Select exercise"
     ).click()
-    expect(page.locator(".select")).to_contain_text("Elbow curl")
+    expect(live).to_contain_text("Elbow curl")
     page.evaluate(
         """() => {navigator.mediaDevices.getUserMedia = async () => {throw new DOMException('No','NotAllowedError')}}"""
     )

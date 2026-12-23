@@ -2,6 +2,7 @@
 
 from collections import deque
 import json
+import logging
 import os
 import re
 import time
@@ -15,6 +16,7 @@ from .accounts import Input, current, database
 from .tracker import CATALOG
 
 router = APIRouter(prefix="/api/chat")
+logger = logging.getLogger("uvicorn.error.motive.chat")
 # Each pattern names a public topic. Never send captured text to the provider.
 TOPICS = {
     "seated": (r"seat\w*|sitting|sit down|chair|knee extensions?", ["extension"]),
@@ -94,8 +96,15 @@ class Matches(Input):
     exercises: list[str] = Field(min_length=1, max_length=2)
 
 
+def setting(name):
+    value = os.getenv(name, "").strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        return value[1:-1].strip()
+    return value
+
+
 def api_key():
-    return os.getenv("GEMINI_API_KEY", "").strip()
+    return setting("GEMINI_API_KEY")
 
 
 def paid_service():
@@ -153,10 +162,14 @@ def steps_for(key):
     return [description.replace("{side}", side) for _, description in exercise["steps"]]
 
 
+class ModelError(ValueError):
+    pass
+
+
 async def suggest(topics, choices, profile):
-    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.1-flash-lite"
+    model = (setting("GEMINI_MODEL") or "gemini-3.1-flash-lite").removeprefix("models/")
     if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]+", model):
-        raise ValueError("Invalid model")
+        raise ModelError("Invalid model")
     catalog = {k: {"name": LIBRARY[k], "movement": steps_for(k)[1]} for k in choices}
     context = {"topics": topics, "catalog": catalog}
     if profile.share and paid_service():
@@ -173,7 +186,7 @@ async def suggest(topics, choices, profile):
                 "type": "array",
                 "items": {"type": "string", "enum": choices},
                 "minItems": 1,
-                "maxItems": 2,
+                "maxItems": min(2, len(choices)),
             },
         },
         "required": ["message", "exercises"],
@@ -187,7 +200,7 @@ async def suggest(topics, choices, profile):
                         "that best illustrate the requested topics. In under 250 characters, explain what moves "
                         "in those previews in plain English. Only describe the catalog. No medical advice, "
                         "claims of benefit or suitability, training plans, dosage, links or formatting. "
-                        "Never mention demographic details or infer abilities from them."
+                        "Do not use digits. Never mention demographic details or infer abilities from them."
                     )
                 }
             ]
@@ -226,6 +239,33 @@ async def suggest(topics, choices, profile):
 
 def reply(message, exercises=(), source="guide"):
     return {"message": message, "exercises": list(exercises), "source": source}
+
+
+def provider_issue(error):
+    # Return only app-defined categories. Provider responses may contain sensitive data.
+    if isinstance(error, ModelError):
+        return "model"
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        if status == 400:
+            try:
+                details = error.response.json()["error"]["details"]
+                if isinstance(details, list) and any(
+                    isinstance(item, dict) and item.get("reason") == "API_KEY_INVALID"
+                    for item in details
+                ):
+                    return "key"
+            except (ValueError, KeyError, TypeError):
+                pass
+            return "request"
+        return {401: "key", 403: "permission", 404: "model", 429: "quota"}.get(
+            status, "provider"
+        )
+    if isinstance(error, httpx.TimeoutException):
+        return "timeout"
+    if isinstance(error, httpx.HTTPError):
+        return "network"
+    return "response"
 
 
 @router.post("")
@@ -270,11 +310,18 @@ async def chat(
         topics = [
             t for t, (_, ids) in TOPICS.items() if set(ids).intersection(previous)
         ]
-    if not topics:
-        return reply(
+    if not topics and re.search(
+        r"\b(?:exercises?|workouts?|movements?|previews?)\b", query
+    ):
+        topics = ["exercise library"]
+        choices = list(LIBRARY)
+    elif not topics:
+        prompt = reply(
             "What would you like to explore? Tell me a movement or body area, such as reaching overhead, seated leg movements, arms or core. I can also explain camera setup and rep counting."
         )
-    choices = list(dict.fromkeys(k for topic in topics for k in TOPICS[topic][1]))
+        return {**prompt, "explore": True}
+    else:
+        choices = list(dict.fromkeys(k for topic in topics for k in TOPICS[topic][1]))
     if named and not other:
         choices = named
     elif "seated" in topics:
@@ -290,7 +337,11 @@ async def chat(
         return reply(
             "That covers the available previews for this movement. Which other area would you like to explore?"
         )
-    source = "library"
+    fallback = reply(
+        "Here’s what I found in the library. Preview a movement to see the steps and camera angle.",
+        choices[:2],
+        "library",
+    )
     if profile.gemini and api_key():
         check_quota(user["id"])
         try:
@@ -303,11 +354,13 @@ async def chat(
             KeyError,
             TypeError,
             AttributeError,
-        ):
-            # Keep provider errors and credentials out of responses and logs.
-            source = "fallback"
-    return reply(
-        "Here’s what I found in the library. Preview a movement to see the steps and camera angle.",
-        choices[:2],
-        source,
-    )
+        ) as error:
+            issue = provider_issue(error)
+            status = (
+                error.response.status_code
+                if isinstance(error, httpx.HTTPStatusError)
+                else None
+            )
+            logger.warning("Gemini fallback reason=%s http_status=%s", issue, status)
+            fallback.update(source="fallback", issue=issue)
+    return fallback
